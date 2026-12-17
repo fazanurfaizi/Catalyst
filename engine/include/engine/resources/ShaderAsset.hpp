@@ -2,7 +2,7 @@
 
 #include "engine/assets/core/Asset.hpp"
 #include "engine/assets/importer/shader/ShaderImportResult.hpp"
-#include "engine/graphics/gl/Shader.hpp"
+#include "engine/render/gl/Shader.hpp"
 
 #include <memory>
 
@@ -21,7 +21,7 @@ public:
   bool IsGpuReady() const override { return m_gpu != nullptr; }
   void ReleaseGpu() const override;
 
-  graphics::Shader *Gpu() const noexcept {
+  render::Shader *Gpu() const noexcept {
     return m_gpu ? m_gpu.get() : nullptr;
   }
 
@@ -30,7 +30,7 @@ public:
   }
 
 private:
-  mutable std::shared_ptr<graphics::Shader> m_gpu;
+  mutable std::shared_ptr<render::Shader> m_gpu;
 };
 
 } // namespace engine::resources

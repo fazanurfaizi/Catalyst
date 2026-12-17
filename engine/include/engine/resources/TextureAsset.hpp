@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/assets/core/Asset.hpp"
-#include "engine/graphics/texture/Texture.hpp"
+#include "engine/render/texture/Texture.hpp"
 #include "engine/resources/TextureFormat.hpp"
 
 #include <cstdint>
@@ -42,6 +42,7 @@ public:
   bool operator==(const TextureAsset &other) const {
     return GetRendererID() == other.GetRendererID();
   };
+
   bool equals(const TextureAsset &other) const {
     return GetRendererID() == other.GetRendererID();
   };
@@ -53,7 +54,7 @@ protected:
 
   TextureSpecification m_spec;
 
-  mutable graphics::Texture m_texture;
+  mutable render::Texture m_texture;
   mutable bool m_gpuReady = false;
   // mutable Buffer m_cpuPixels;
   mutable std::vector<std::uint8_t> m_cpuPixels;

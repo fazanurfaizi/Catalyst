@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/render/texture/Texture.hpp"
 #include "engine/resources/TextureAsset.hpp"
 #include "engine/resources/TextureFormat.hpp"
 #include "engine/utils/StringHash.hpp"
@@ -54,7 +55,7 @@ public:
 
   std::size_t RegionCount() const { return m_regionsById.size(); }
 
-  const graphics::Texture &GetTexture() const noexcept { return m_texture; }
+  const render::Texture &GetTexture() const noexcept { return m_texture; }
 
   void AssignRegion(std::string name, AtlasRegion region) {
     const RegionId id = static_cast<RegionId>(m_regionsById.size());

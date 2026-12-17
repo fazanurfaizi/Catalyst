@@ -21,7 +21,7 @@ void TextureAsset::ReleaseGpu() const {
   if (!m_gpuReady)
     return;
 
-  m_texture = graphics::Texture{};
+  m_texture = render::Texture{};
   m_gpuReady = false;
 }
 

@@ -1,6 +1,6 @@
 #include "engine/resources/FontAsset.hpp"
 #include "engine/assets/importer/font/FontImportResult.hpp"
-#include "engine/graphics/text/Font.hpp"
+#include "engine/render/text/Font.hpp"
 #include "engine/utils/Logger.hpp"
 
 #include <cstddef>
@@ -10,8 +10,8 @@ namespace engine::resources {
 
 namespace {
 
-graphics::Glyph ConvertGlyph(const asset::GlyphCpu &src) {
-  graphics::Glyph g;
+render::Glyph ConvertGlyph(const asset::GlyphCpu &src) {
+  render::Glyph g;
 
   const glm::vec2 &tl = src.texCoords[0];
   const glm::vec2 &br = src.texCoords[2];
@@ -47,7 +47,7 @@ bool FontAsset::EnsureGpu() const {
     return false;
   }
 
-  auto font = std::make_shared<graphics::Font>();
+  auto font = std::make_shared<render::Font>();
   if (!font->UploadAtlasFromR8(cpu->atlasWidth, cpu->atlasHeight,
                                cpu->atlasPixels.data())) {
     Logger::Error("[FontAsset] atlas upload failed");

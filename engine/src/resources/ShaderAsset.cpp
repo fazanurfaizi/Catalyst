@@ -20,7 +20,7 @@ bool ShaderAsset::EnsureGpu() const {
     return false;
   }
 
-  auto shader = std::make_shared<graphics::Shader>();
+  auto shader = std::make_shared<render::Shader>();
   if (!shader->Compile(cpu->vertexSource, cpu->fragmentSource)) {
     Logger::Error("[ShaderAsset] '%s': compile/link failed",
                   cpu->debugName.c_str());
