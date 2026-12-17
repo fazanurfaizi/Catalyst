@@ -9,7 +9,7 @@ add_subdirectory(src/ecs)
 add_subdirectory(src/resources)
 add_subdirectory(src/assets)
 add_subdirectory(src/graphics)
-# add_subdirectory(src/render)
+add_subdirectory(src/render)
 add_subdirectory(src/components)
 add_subdirectory(src/animation)
 add_subdirectory(src/scene)
@@ -26,7 +26,7 @@ target_link_libraries(engine INTERFACE
   engine_resources
   engine_assets
   engine_graphics
-  # engine_render
+  engine_render
   engine_components
   engine_animation
   engine_scene
