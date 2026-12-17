@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/assets/core/AssetHandle.hpp"
-#include "engine/graphics/text/TextAlignment.hpp"
+#include "engine/render/text/TextAlignment.hpp"
 #include "engine/math/Color.hpp"
 #include <glm/glm.hpp>
 #include <string>
@@ -16,7 +16,7 @@ struct TextComponent {
   float scale = 1.0f;
   float maxWidth = 0.0f;
 
-  graphics::TextAlignment alignment = graphics::TextAlignment::Left;
+  render::TextAlignment alignment = render::TextAlignment::Left;
 };
 
 } // namespace engine::components

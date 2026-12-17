@@ -20,7 +20,7 @@
 
 struct GLFWwindow;
 
-namespace engine::graphics {
+namespace engine::render {
 class Renderer;
 }
 
@@ -84,8 +84,8 @@ public:
   void SetWindowedSize(int w, int h) { m_window->SetWindowedSize(w, h); }
   void SetVsync(bool on) { m_window->SetVsync(on); }
 
-  graphics::Renderer &GetRenderer() { return *m_renderer; }
-  const graphics::Renderer &GetRenderer() const { return *m_renderer; }
+  render::Renderer &GetRenderer() { return *m_renderer; }
+  const render::Renderer &GetRenderer() const { return *m_renderer; }
 
   asset::IAssetManager *Assets() { return m_assets.get(); }
   const asset::IAssetManager *Assets() const { return m_assets.get(); }
@@ -120,7 +120,7 @@ private:
 
   GameConfig m_gameConfig{};
 
-  std::unique_ptr<graphics::Renderer> m_renderer;
+  std::unique_ptr<render::Renderer> m_renderer;
 
 #ifdef CATALYST_EDITOR
   std::unique_ptr<asset::AssetWatcher> m_watcher;

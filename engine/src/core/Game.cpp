@@ -25,7 +25,7 @@
 #include "engine/core/Clock.hpp"
 #include "engine/core/GameConfigSerializer.hpp"
 #include "engine/ecs/ComponentSerializer.hpp"
-#include "engine/graphics/Renderer.hpp"
+#include "engine/render/Renderer.hpp"
 #include "engine/utils/Logger.hpp"
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -87,7 +87,7 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
     return;
   }
 
-  m_renderer = std::make_unique<graphics::Renderer>();
+  m_renderer = std::make_unique<render::Renderer>();
   const auto fb = m_window->GetDisplay().FramebufferSize();
   m_renderer->Init(fb.x, fb.y);
 
