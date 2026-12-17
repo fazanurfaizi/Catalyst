@@ -7,7 +7,7 @@
 #include "engine/core/GameState.hpp"
 #include "engine/ecs/Entity.hpp"
 #include "engine/editor/AssetEditor.hpp"
-#include "engine/graphics/TextRenderer.hpp"
+#include "engine/render/TextRenderer.hpp"
 #include "engine/input/InputCodes.hpp"
 #include "engine/resources/ShaderAsset.hpp"
 #include "engine/resources/TextureAtlasAsset.hpp"
@@ -41,7 +41,7 @@ public:
 private:
   engine::scene::Scene m_scene;
   engine::animation::AnimationLibrary m_animations;
-  engine::graphics::TextRenderer m_textRenderer;
+  engine::render::TextRenderer m_textRenderer;
   std::unique_ptr<engine::audio::MusicPlayer> m_music;
 
   std::shared_ptr<engine::resources::ShaderAsset> m_textShaderAsset;

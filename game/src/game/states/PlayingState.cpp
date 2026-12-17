@@ -10,7 +10,7 @@
 #include "engine/core/GameConfigSerializer.hpp"
 #include "engine/ecs/Entity.hpp"
 #include "engine/editor/AssetEditor.hpp"
-#include "engine/graphics/Renderer.hpp"
+#include "engine/render/Renderer.hpp"
 #include "engine/math/Color.hpp"
 #include "engine/resources/SoundAsset.hpp"
 #include "engine/resources/TextureAtlasAsset.hpp"
@@ -42,7 +42,7 @@
 #include <string>
 
 namespace {
-void DrawWorldGrid(engine::graphics::Renderer &renderer,
+void DrawWorldGrid(engine::render::Renderer &renderer,
                    const engine::math::Rect &bounds,
                    const engine::resources::TextureAtlasAsset &atlas) {
   auto *region = atlas.GetRegion("solidWhite");
