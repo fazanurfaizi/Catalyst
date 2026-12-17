@@ -30,3 +30,7 @@ target_link_libraries(engine_core
 if(CATALYST_WARNING_FLAGS)
   target_compile_options(engine_core PRIVATE ${CATALYST_WARNING_FLAGS})
 endif()
+
+target_compile_definitions(engine_core PRIVATE
+  $<$<CONFIG:Debug>:DEBUG>
+)

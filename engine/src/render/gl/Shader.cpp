@@ -131,11 +131,11 @@ int Shader::Location(const char *name) const {
   if (it != m_uniformCache.end())
     return it->second;
   const int loc = glGetUniformLocation(m_Program, name);
-#ifndef NDEBUG
+#ifdef DEBUG
   if (loc < 0)
     Logger::Warn("[Shader] uniform '%s' not found in program %u", name,
                  m_Program);
-#endif
+#endif // DEBUG
   m_uniformCache.emplace(name, loc);
   return loc;
 }

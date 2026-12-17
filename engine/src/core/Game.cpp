@@ -1,6 +1,7 @@
 #include "engine/core/Game.hpp"
 
 #include "engine/assets/core/AssetRecord.hpp"
+#include <cstddef>
 
 #ifdef CATALYST_EDITOR
 #include "engine/assets/manager/AssetManagerEditor.hpp"
@@ -36,15 +37,64 @@
 #include <algorithm>
 #include <glad/gl.h>
 
+#include <cstdint>
 #include <cstdio>
+#include <fstream>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace engine::core {
 
 namespace {
 void GlfwErrorCallback(int code, const char *desc) {
   std::fprintf(stderr, "GLFW error %d: %s\n", code, desc);
+}
+
+void WritePpm(const std::filesystem::path &path, int width, int height,
+              const std::vector<std::uint8_t> &rgba) {
+  std::ofstream out(path, std::ios::binary);
+  if (!out) {
+    Logger::Error("[Screenshot] could not open '%s'", path.c_str());
+    return;
+  }
+
+  out << "P6\n" << width << " " << height << "\n255\n";
+
+  std::vector<std::uint8_t> rgb(static_cast<std::size_t>(width) *
+                                static_cast<std::size_t>(height) * 3);
+
+  for (int y = 0; y < height; ++y) {
+    // glReadPixels gives bottom-up rows; PPM needs top-down.
+    const std::size_t srcRow = static_cast<std::size_t>(height - 1 - y) *
+                               static_cast<std::size_t>(width) * 4;
+    const std::size_t dstRow =
+        static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 3;
+    for (std::size_t x = 0; x < static_cast<std::size_t>(width); ++x) {
+      rgb[dstRow + x * 3 + 0] = rgba[srcRow + x * 4 + 0];
+      rgb[dstRow + x * 3 + 1] = rgba[srcRow + x * 4 + 1];
+      rgb[dstRow + x * 3 + 2] = rgba[srcRow + x * 4 + 2];
+    }
+  }
+}
+
+bool CaptureBackBufferToPpm(const std::filesystem::path &path, int width,
+                            int height) {
+  if (width <= 0 || height <= 0)
+    return false;
+
+  std::vector<std::uint8_t> rgba(static_cast<std::size_t>(width) *
+                                 static_cast<std::size_t>(height) * 4);
+
+  GLint previousAlignment = 4;
+  glGetIntegerv(GL_PACK_ALIGNMENT, &previousAlignment);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadBuffer(GL_BACK);
+  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+  glPixelStorei(GL_PACK_ALIGNMENT, previousAlignment);
+
+  WritePpm(path, width, height, rgba);
+  return true;
 }
 
 void InitializeComponentSerialization() {
@@ -315,13 +365,37 @@ bool Game::Run() {
       ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
 
+#ifdef DEBUG
+
+    if (m_screenshotRequested && m_clock.FrameCount() >= m_screenshotFrame) {
+      const auto fbNow = m_window->GetDisplay().FramebufferSize();
+      if (CaptureBackBufferToPpm(m_screenshotPath, fbNow.x, fbNow.y)) {
+        Logger::Info("[Screenshot] '%s' %dx%d frame=%llu drawCalls=%u quads=%u",
+                     m_screenshotPath.c_str(), fbNow.x, fbNow.y,
+                     static_cast<unsigned long long>(m_clock.FrameCount()),
+                     m_renderer->DrawCalls(), m_renderer->QuadCount());
+      }
+      m_screenshotRequested = false;
+      m_running = false;
+    }
+
     m_window->SwapBuffers();
+#endif // DEBUG
   }
 
   OnShutdown();
 
   return true;
 }
+
+#ifdef DEBUG
+void Game::RequestScreenshot(std::filesystem::path outputPath,
+                             std::uint64_t frame) {
+  m_screenshotPath = std::move(outputPath);
+  m_screenshotFrame = frame == 0 ? 1 : frame;
+  m_screenshotRequested = true;
+}
+#endif // !DEBUG
 
 void Game::SyncConfigFromAssets() {
   if (!m_assets)

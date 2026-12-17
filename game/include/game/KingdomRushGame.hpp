@@ -10,17 +10,28 @@
 #include <imgui.h>
 
 #include <cmath>
+#include <string>
+#include <utility>
 
 class KingdomRushGame final : public engine::core::Game {
 public:
-  KingdomRushGame()
+  KingdomRushGame(std::string startState = "menu")
       : engine::core::Game([] {
           engine::platform::WindowConfig cfg;
           cfg.title = "Kingdom Rush Frontiers";
           cfg.fullscreen = true;
           return cfg;
-        }()) {}
+        }()),
+        m_startState(std::move(startState)) {}
 
 protected:
-  void OnStart() override { SetState(std::make_unique<MenuState>()); }
+  void OnStart() override {
+    if (m_startState == "playing")
+      SetState(std::make_unique<PlayingState>());
+    else
+      SetState(std::make_unique<MenuState>());
+  }
+
+private:
+  std::string m_startState;
 };

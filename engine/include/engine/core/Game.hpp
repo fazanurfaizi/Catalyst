@@ -13,6 +13,7 @@
 #include "engine/assets/watcher/AssetWatcher.hpp"
 #endif // CATALYST_EDITOR
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 
@@ -42,6 +43,12 @@ public:
   Game &operator=(const Game &) = delete;
 
   bool Run();
+
+#ifdef DEBUG
+  // Render frames, write a PPM screenshot to outputPath than exit.
+  void RequestScreenshot(std::filesystem::path outputPath,
+                         std::uint64_t frame = 3);
+#endif // !DEBUG
 
   void SetState(std::unique_ptr<GameState> state) {
     m_stateManager.ChangeState(*this, std::move(state));
@@ -132,6 +139,12 @@ private:
   bool m_imguiInited{false};
   double m_fpsAccum = 0.0;
   int m_fpsFrames = 0;
+
+#ifdef DEBUG
+  std::filesystem::path m_screenshotPath;
+  std::uint64_t m_screenshotFrame{0};
+  bool m_screenshotRequested{false};
+#endif // !DEBUG
 
   static void ThunkKey(GLFWwindow *window, int key, int scancode, int action,
                        int mods);
