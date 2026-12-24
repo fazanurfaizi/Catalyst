@@ -10,11 +10,14 @@ namespace engine::graphics {
 
 namespace {
 
-[[nodiscard]] GLenum ToGlMinFilter(const Filter minFilter, const Filter mimapMode) {
+[[nodiscard]] GLenum ToGlMinFilter(const Filter minFilter,
+                                   const Filter mimapMode) {
   if (mimapMode == Filter::Nearest) {
-    return minFilter == Filter::Nearest ? GL_NEAREST_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_NEAREST;
+    return minFilter == Filter::Nearest ? GL_NEAREST_MIPMAP_NEAREST
+                                        : GL_LINEAR_MIPMAP_NEAREST;
   }
-  return minFilter == Filter::Nearest ? GL_NEAREST_MIPMAP_LINEAR : GL_LINEAR_MIPMAP_LINEAR;
+  return minFilter == Filter::Nearest ? GL_NEAREST_MIPMAP_LINEAR
+                                      : GL_LINEAR_MIPMAP_LINEAR;
 }
 
 [[nodiscard]] GLenum ToGlMagFilter(const Filter filter) {
@@ -37,7 +40,7 @@ namespace {
   GLuint name{0};
   glCreateSamplers(1, &name);
   if (name == 0) {
-    Logger::Error("[RHI/gl] glCreateSamplers failed");
+    Logger::Error("[gl/Sampler] glCreateSamplers failed");
     std::abort();
   }
   return name;
@@ -49,16 +52,19 @@ SamplerImpl::SamplerImpl(Device &device, const SamplerCreateInfo &createInfo)
     : m_device(device), m_handle(CreateGlSampler()) {
   const GLuint name = m_handle.GlName();
 
-  glSamplerParameteri(
-      name, GL_TEXTURE_MIN_FILTER,
-      static_cast<GLint>(ToGlMinFilter(createInfo.minFilter, createInfo.mipmapMode)));
+  glSamplerParameteri(name, GL_TEXTURE_MIN_FILTER,
+                      static_cast<GLint>(ToGlMinFilter(createInfo.minFilter,
+                                                       createInfo.mipmapMode)));
   glSamplerParameteri(name, GL_TEXTURE_MAG_FILTER,
                       static_cast<GLint>(ToGlMagFilter(createInfo.magFilter)));
-  glSamplerParameteri(name, GL_TEXTURE_WRAP_S, static_cast<GLint>(ToGlWrap(createInfo.wrapU)));
-  glSamplerParameteri(name, GL_TEXTURE_WRAP_T, static_cast<GLint>(ToGlWrap(createInfo.wrapV)));
+  glSamplerParameteri(name, GL_TEXTURE_WRAP_S,
+                      static_cast<GLint>(ToGlWrap(createInfo.wrapU)));
+  glSamplerParameteri(name, GL_TEXTURE_WRAP_T,
+                      static_cast<GLint>(ToGlWrap(createInfo.wrapV)));
 
   if (createInfo.maxAnisotropy > 1.0f) {
-    glSamplerParameterf(name, GL_TEXTURE_MAX_ANISOTROPY, createInfo.maxAnisotropy);
+    glSamplerParameterf(name, GL_TEXTURE_MAX_ANISOTROPY,
+                        createInfo.maxAnisotropy);
   }
 }
 

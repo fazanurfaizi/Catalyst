@@ -65,7 +65,7 @@ RenderPassImpl::RenderPassImpl(Device &device,
   }
 
   if (description.width == 0 || description.height == 0) {
-    Logger::Error("[Graphics/gl] render pass '%s' has a zero extent (%dx%d)",
+    Logger::Error("[gl/RenderPass] render pass '%s' has a zero extent (%dx%d)",
                   description.debugName != nullptr ? description.debugName
                                                    : "<unnamed>",
                   description.width, description.height);
@@ -80,7 +80,7 @@ RenderPassImpl::RenderPassImpl(Device &device,
   for (std::size_t i = 0; i < description.colors.size(); ++i) {
     const ColorAttachment &attachment = description.colors[i];
     if (attachment.texture == nullptr) {
-      Logger::Error("[Graphics/gl] render pass '%s' mixes the swapchain image "
+      Logger::Error("[gl/RenderPass] render pass '%s' mixes the swapchain image "
                     "with texture attachments",
                     description.debugName != nullptr ? description.debugName
                                                      : "<unnamed>");
@@ -117,7 +117,7 @@ RenderPassImpl::RenderPassImpl(Device &device,
 
   const GLenum status = glCheckNamedFramebufferStatus(fbo, GL_FRAMEBUFFER);
   if (status != GL_FRAMEBUFFER_COMPLETE) {
-    Logger::Error("[Graphics/gl] framebuffer for render pass '%s' is "
+    Logger::Error("[gl/RenderPass] framebuffer for render pass '%s' is "
                   "incomplete: %s (0x%04x)",
                   description.debugName != nullptr ? description.debugName
                                                    : "<unnamed>",

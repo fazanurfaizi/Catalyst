@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/graphics/Enums.hpp"
 #include <cstdint>
 
 namespace engine::resources {
@@ -18,5 +19,8 @@ struct TextureSpecification {
   ImageFormat format = ImageFormat::RGBA8;
   bool magFilterLinear = false;
 };
+
+[[nodiscard]] auto ToGraphicsFormat(ImageFormat format)
+    -> engine::graphics::Format;
 
 } // namespace engine::resources

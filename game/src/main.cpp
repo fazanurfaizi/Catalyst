@@ -24,8 +24,9 @@ int main(int argc, char **argv) {
     } else if (arg == "--frames" && i + 1 < argc) {
       screenshotFrame = std::strtoull(argv[++i], nullptr, 10);
     } else {
-      std::fprintf(stderr, "usage: Catalyst [--scene menu|playing] "
-                           "[--screenshot <path>] [--frames <n>]\n");
+      std::fprintf(stderr,
+                   "usage: Catalyst [--scene menu|playing|case_a|case_b|"
+                   "case_c|case_d] [--screenshot <path>] [--frames <n>]\n");
       return 1;
     }
   }

@@ -11,6 +11,10 @@ void RunTexture2DImporterTests();
 void RunTextureAtlasImporterTests();
 void RunAnimationImporterTests();
 void RunSoundImporterTests();
+#if defined(CATALYST_RHI_GL)
+void RunGlDrawTests();
+void RunRingBufferTests();
+#endif
 
 int main() {
   RunAtomicFileWriterTests();
@@ -24,5 +28,9 @@ int main() {
   RunTextureAtlasImporterTests();
   RunAnimationImporterTests();
   RunSoundImporterTests();
+#if defined(CATALYST_RHI_GL)
+  RunGlDrawTests();
+  RunRingBufferTests();
+#endif
   return test::Summary("engine_tests");
 }

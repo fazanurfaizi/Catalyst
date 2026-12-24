@@ -13,16 +13,6 @@ namespace engine::graphics {
 
 class GLCommandList;
 
-// The OpenGL backend's Device. It does not create the GL context: Window
-// already does that, and GLDevice verifies a context is current at
-// construction.
-//
-// Frame lifecycle (phase 2):
-//   BeginFrame -> sync tracked extent, wait the fence of the slot being reused,
-//                 reset the command list. Returns false when the window is
-//                 minimised (zero framebuffer extent).
-//   EndFrame   -> present, insert a fence for this frame, advance the frame
-//                 index.
 class GLDevice final : public Device {
 public:
   explicit GLDevice(const DeviceCreateInfo &createInfo);

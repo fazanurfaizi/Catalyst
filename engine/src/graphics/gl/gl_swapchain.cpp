@@ -19,7 +19,7 @@ namespace engine::graphics {
 GLSwapChain::GLSwapChain(GLDevice &device, void *nativeWindow)
     : m_device(device), m_window(static_cast<GLFWwindow *>(nativeWindow)) {
   if (m_window == nullptr) {
-    Logger::Error("[RHI/gl] swapchain created with a null native window");
+    Logger::Error("[gl/SwapChain] swapchain created with a null native window");
     std::abort();
   }
   SyncExtent();

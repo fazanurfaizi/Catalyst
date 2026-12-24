@@ -13,6 +13,8 @@ namespace engine::graphics {
 Buffer::Buffer(Device &device, const BufferCreateInfo &createInfo)
     : m_impl{std::make_unique<BufferImpl>(device, createInfo)} {}
 
+Buffer::~Buffer() = default;
+
 void Buffer::SetData(std::size_t offset, std::size_t size, const void *data) {
   m_impl->Upload(offset, size, data);
 }

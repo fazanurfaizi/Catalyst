@@ -22,7 +22,7 @@ public:
 class Buffer {
 public:
   Buffer(Device &device, const BufferCreateInfo &createInfo);
-  ~Buffer() = default;
+  ~Buffer();
 
   Buffer(const Buffer &) = delete;
   Buffer &operator=(const Buffer &) = delete;

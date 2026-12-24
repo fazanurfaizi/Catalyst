@@ -13,6 +13,8 @@ namespace engine::graphics {
 RenderPass::RenderPass(Device &device, const RenderPassDescription &description)
     : m_impl{std::make_unique<RenderPassImpl>(device, description)} {}
 
+RenderPass::~RenderPass() = default;
+
 RenderPassImpl &RenderPass::GetImpl() { return *m_impl; }
 
 const RenderPassImpl &RenderPass::GetImpl() const { return *m_impl; }

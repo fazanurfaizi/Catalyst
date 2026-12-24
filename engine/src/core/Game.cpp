@@ -26,8 +26,11 @@
 #include "engine/core/Clock.hpp"
 #include "engine/core/GameConfigSerializer.hpp"
 #include "engine/ecs/ComponentSerializer.hpp"
+#include "engine/graphics/Device.hpp"
+#include "engine/graphics/SwapChain.hpp"
 #include "engine/render/Renderer.hpp"
 #include "engine/utils/Logger.hpp"
+
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
@@ -41,18 +44,16 @@
 #include <cstdio>
 #include <fstream>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 
 namespace engine::core {
 
 namespace {
-void GlfwErrorCallback(int code, const char *desc) {
-  std::fprintf(stderr, "GLFW error %d: %s\n", code, desc);
-}
 
 void WritePpm(const std::filesystem::path &path, int width, int height,
-              const std::vector<std::uint8_t> &rgba) {
+              const std::span<const std::byte> rgba) {
   std::ofstream out(path, std::ios::binary);
   if (!out) {
     Logger::Error("[Screenshot] could not open '%s'", path.c_str());
@@ -65,36 +66,27 @@ void WritePpm(const std::filesystem::path &path, int width, int height,
                                 static_cast<std::size_t>(height) * 3);
 
   for (int y = 0; y < height; ++y) {
-    // glReadPixels gives bottom-up rows; PPM needs top-down.
-    const std::size_t srcRow = static_cast<std::size_t>(height - 1 - y) *
-                               static_cast<std::size_t>(width) * 4;
+    // ReadBackCapture returns rows already ordered top-down, matching PPM.
+    const std::size_t srcRow =
+        static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4;
     const std::size_t dstRow =
         static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 3;
+
     for (std::size_t x = 0; x < static_cast<std::size_t>(width); ++x) {
-      rgb[dstRow + x * 3 + 0] = rgba[srcRow + x * 4 + 0];
-      rgb[dstRow + x * 3 + 1] = rgba[srcRow + x * 4 + 1];
-      rgb[dstRow + x * 3 + 2] = rgba[srcRow + x * 4 + 2];
+      const std::size_t sx = srcRow + static_cast<std::size_t>(x) * 4;
+      const std::size_t dx = dstRow + static_cast<std::size_t>(x) * 3;
+      rgb[dx + 0] = static_cast<std::uint8_t>(rgba[sx + 0]);
+      rgb[dx + 1] = static_cast<std::uint8_t>(rgba[sx + 1]);
+      rgb[dx + 2] = static_cast<std::uint8_t>(rgba[sx + 2]);
     }
   }
-}
 
-bool CaptureBackBufferToPpm(const std::filesystem::path &path, int width,
-                            int height) {
-  if (width <= 0 || height <= 0)
-    return false;
-
-  std::vector<std::uint8_t> rgba(static_cast<std::size_t>(width) *
-                                 static_cast<std::size_t>(height) * 4);
-
-  GLint previousAlignment = 4;
-  glGetIntegerv(GL_PACK_ALIGNMENT, &previousAlignment);
-  glPixelStorei(GL_PACK_ALIGNMENT, 1);
-  glReadBuffer(GL_BACK);
-  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-  glPixelStorei(GL_PACK_ALIGNMENT, previousAlignment);
-
-  WritePpm(path, width, height, rgba);
-  return true;
+  out.write(reinterpret_cast<const char *>(rgb.data()),
+            static_cast<std::streamsize>(rgb.size()));
+  if (!out) {
+    Logger::Error("[Screenshot] failed to write pixel data to '%s'",
+                  path.c_str());
+  }
 }
 
 void InitializeComponentSerialization() {
@@ -136,6 +128,14 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
     m_window.reset();
     return;
   }
+
+#ifdef DEBUG
+  graphics::DeviceCreateInfo captureCreateInfo;
+  captureCreateInfo.nativeWindow = m_window->GlfwHandle();
+  captureCreateInfo.framesInFlight = 2;
+  captureCreateInfo.vsync = false;
+  m_captureDevice = graphics::Device::Create(captureCreateInfo);
+#endif // DEBUG
 
   m_renderer = std::make_unique<render::Renderer>();
   const auto fb = m_window->GetDisplay().FramebufferSize();
@@ -366,19 +366,31 @@ bool Game::Run() {
     }
 
 #ifdef DEBUG
+    const bool captureThisFrame =
+        m_screenshotRequested && m_clock.FrameCount() >= m_screenshotFrame;
+    auto &swapChain = m_captureDevice->GetSwapChain();
+    if (captureThisFrame) {
+      swapChain.RequestCapture();
+    }
 
-    if (m_screenshotRequested && m_clock.FrameCount() >= m_screenshotFrame) {
-      const auto fbNow = m_window->GetDisplay().FramebufferSize();
-      if (CaptureBackBufferToPpm(m_screenshotPath, fbNow.x, fbNow.y)) {
-        Logger::Info("[Screenshot] '%s' %dx%d frame=%llu drawCalls=%u quads=%u",
-                     m_screenshotPath.c_str(), fbNow.x, fbNow.y,
+    swapChain.Present();
+
+    if (captureThisFrame) {
+      std::uint32_t width = 0;
+      std::uint32_t height = 0;
+      std::vector<std::byte> rgba;
+      if (swapChain.ReadBackCapture(width, height, rgba)) {
+        WritePpm(m_screenshotPath, static_cast<int>(width),
+                 static_cast<int>(height), rgba);
+        Logger::Info("[Screenshot] '%s' %ux%u frame=%llu drawCalls=%u quads=%u",
+                     m_screenshotPath.c_str(), width, height,
                      static_cast<unsigned long long>(m_clock.FrameCount()),
                      m_renderer->DrawCalls(), m_renderer->QuadCount());
       }
       m_screenshotRequested = false;
       m_running = false;
     }
-
+#else
     m_window->SwapBuffers();
 #endif // DEBUG
   }

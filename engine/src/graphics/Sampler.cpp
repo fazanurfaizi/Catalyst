@@ -15,6 +15,8 @@ namespace engine::graphics {
 Sampler::Sampler(Device &device, const SamplerCreateInfo &createInfo)
     : m_impl{std::make_unique<SamplerImpl>(device, createInfo)} {}
 
+Sampler::~Sampler() = default;
+
 SamplerImpl &Sampler::GetImpl() { return *m_impl; }
 
 } // namespace engine::rhi

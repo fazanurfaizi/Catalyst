@@ -2,6 +2,10 @@
 
 #include "engine/graphics/CommandList.hpp"
 
+#include "glad/gl.h"
+
+#include <cstdint>
+
 namespace engine::graphics {
 
 class GLDevice;
@@ -52,6 +56,9 @@ public:
 private:
   GLDevice &m_device;
   const RenderPass *m_currentPass = nullptr;
+  const Pipeline *m_pipeline = nullptr;
+  GLenum m_indexType{GL_UNSIGNED_INT};
+  std::uint64_t m_indexOffset{0};
 };
 
 } // namespace engine::graphics

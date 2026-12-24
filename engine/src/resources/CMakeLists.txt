@@ -7,6 +7,7 @@ target_sources(engine_resources PRIVATE
   TextureAsset.cpp
   Texture2DAsset.cpp
   TextureAtlasAsset.cpp
+  TextureFormat.cpp
 )
 
 target_include_directories(engine_resources PUBLIC ${CMAKE_SOURCE_DIR}/engine/include)

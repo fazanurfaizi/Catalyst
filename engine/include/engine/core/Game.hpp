@@ -25,6 +25,10 @@ namespace engine::render {
 class Renderer;
 }
 
+namespace engine::graphics {
+class Device;
+}
+
 namespace engine::core {
 
 struct DebugConfig {
@@ -144,6 +148,7 @@ private:
   std::filesystem::path m_screenshotPath;
   std::uint64_t m_screenshotFrame{0};
   bool m_screenshotRequested{false};
+  std::unique_ptr<graphics::Device> m_captureDevice;
 #endif // !DEBUG
 
   static void ThunkKey(GLFWwindow *window, int key, int scancode, int action,
