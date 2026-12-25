@@ -52,8 +52,6 @@ public:
 
   std::shared_ptr<Asset> PreloadCpu(AssetHandle handle) override;
 
-  std::shared_ptr<Asset> EnsureGpu(AssetHandle handle) override;
-
   std::optional<AssetRecord> RecordCopy(AssetHandle handle) const override;
 
   bool RefreshSettingsHash(AssetHandle handle) override;

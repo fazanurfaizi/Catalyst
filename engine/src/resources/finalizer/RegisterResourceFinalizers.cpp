@@ -17,40 +17,37 @@
 
 namespace engine::resources {
 
-void RegisterResourceFinalizers(asset::FinalizerRegistry &reg,
-                                graphics::Device &device) {
-  auto &dev = device;
-
+void RegisterResourceFinalizers(asset::FinalizerRegistry &reg) {
   reg.Register<asset::AnimationImportResult>(
       asset::AssetType::Animation,
-      [&dev](asset::AssetHandle h, const asset::AnimationImportResult &d) {
-        return resources::AnimationFinalizer::Finalize(dev, h, d);
+      [](asset::AssetHandle h, const asset::AnimationImportResult &d) {
+        return resources::AnimationFinalizer::Finalize(h, d);
       });
   reg.Register<asset::SoundImportResult>(
       asset::AssetType::Sound,
-      [&dev](asset::AssetHandle h, const asset::SoundImportResult &d) {
-        return resources::SoundFinalizer::Finalize(dev, h, d);
+      [](asset::AssetHandle h, const asset::SoundImportResult &d) {
+        return resources::SoundFinalizer::Finalize(h, d);
       });
 
   reg.Register<asset::Texture2DImportResult>(
       asset::AssetType::Texture2D,
-      [&dev](asset::AssetHandle h, const asset::Texture2DImportResult &d) {
-        return resources::Texture2DFinalizer::Finalize(dev, h, d);
+      [](asset::AssetHandle h, const asset::Texture2DImportResult &d) {
+        return resources::Texture2DFinalizer::Finalize(h, d);
       });
   reg.Register<asset::TextureAtlasImportResult>(
       asset::AssetType::TextureAtlas,
-      [&dev](asset::AssetHandle h, const asset::TextureAtlasImportResult &d) {
-        return resources::TextureAtlasFinalizer::Finalize(dev, h, d);
+      [](asset::AssetHandle h, const asset::TextureAtlasImportResult &d) {
+        return resources::TextureAtlasFinalizer::Finalize(h, d);
       });
   reg.Register<asset::ShaderImportResult>(
       asset::AssetType::Shader,
-      [&dev](asset::AssetHandle h, const asset::ShaderImportResult &d) {
-        return resources::ShaderFinalizer::Finalize(dev, h, d);
+      [](asset::AssetHandle h, const asset::ShaderImportResult &d) {
+        return resources::ShaderFinalizer::Finalize(h, d);
       });
   reg.Register<asset::FontImportResult>(
       asset::AssetType::Font,
-      [&dev](asset::AssetHandle h, const asset::FontImportResult &d) {
-        return resources::FontFinalizer::Finalize(dev, h, d);
+      [](asset::AssetHandle h, const asset::FontImportResult &d) {
+        return resources::FontFinalizer::Finalize(h, d);
       });
 }
 

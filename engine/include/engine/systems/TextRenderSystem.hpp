@@ -21,7 +21,7 @@ inline void TextRenderSystem(ecs::Registry &reg, asset::IAssetManager &assets,
     }
 
     auto asset = assets.Acquire<resources::FontAsset>(text.font);
-    if (!asset || !asset->EnsureGpu()) {
+    if (!asset) {
       continue;
     }
 

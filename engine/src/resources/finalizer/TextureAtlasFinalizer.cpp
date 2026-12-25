@@ -12,8 +12,7 @@
 namespace engine::resources {
 
 std::shared_ptr<asset::Asset>
-TextureAtlasFinalizer::Finalize(graphics::Device &device,
-                                asset::AssetHandle handle,
+TextureAtlasFinalizer::Finalize(asset::AssetHandle handle,
                                 const asset::TextureAtlasImportResult &data) {
   if (data.rgba8.empty() || data.width == 0 || data.height == 0) {
     Logger::Error("[TextureAtlasFinalizer] empty atlas");
@@ -26,16 +25,11 @@ TextureAtlasFinalizer::Finalize(graphics::Device &device,
   spec.format = resources::ImageFormat::RGBA8;
   spec.magFilterLinear = false;
 
-  auto asset = std::make_shared<resources::TextureAtlasAsset>(handle, device);
+  auto asset = std::make_shared<resources::TextureAtlasAsset>(handle);
   asset->AssignCpuPixels(spec, data.rgba8);
 
   for (const auto &[name, region] : data.regions) {
     asset->AssignRegion(name, region);
-  }
-
-  if (!asset->EnsureGpu()) {
-    Logger::Error("[TextureAtlasFinalizer] GPU upload failed");
-    return nullptr;
   }
 
   return std::static_pointer_cast<asset::Asset>(std::move(asset));

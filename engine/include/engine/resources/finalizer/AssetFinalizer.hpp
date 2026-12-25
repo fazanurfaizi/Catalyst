@@ -6,17 +6,12 @@
 
 #include <memory>
 
-namespace engine::graphics {
-class Device;
-}
-
 namespace engine::resources {
 
 class AssetFinalizer {
 public:
   static std::shared_ptr<asset::Asset>
-  Finalize(graphics::Device &device, asset::AssetHandle handle,
-           asset::ImportedAssetDataPtr data);
+  Finalize(asset::AssetHandle handle, asset::ImportedAssetDataPtr data);
 };
 
 } // namespace engine::resources

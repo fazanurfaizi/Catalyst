@@ -24,8 +24,7 @@ resources::ImageFormat ToImageFormat(asset::TextureFormat format) {
 } // namespace
 
 std::shared_ptr<asset::Asset>
-Texture2DFinalizer::Finalize(graphics::Device &device,
-                             asset::AssetHandle handle,
+Texture2DFinalizer::Finalize(asset::AssetHandle handle,
                              const asset::Texture2DImportResult &data) {
   if (data.pixelBytes.empty() || data.width == 0 || data.height == 0) {
     Logger::Error("[Texture2DFinalizer] empty pixel data");
@@ -42,9 +41,8 @@ Texture2DFinalizer::Finalize(graphics::Device &device,
   buffer.data = const_cast<std::uint8_t *>(data.pixelBytes.data());
   buffer.size = data.pixelBytes.size();
 
-  std::shared_ptr<asset::Asset> asset = resources::Texture2DAsset::Create(
-      device, handle, spec, buffer, /*uploadImmediately=*/true);
-
+  std::shared_ptr<asset::Asset> asset =
+      resources::Texture2DAsset::Create(handle, spec, buffer);
   return std::static_pointer_cast<asset::Asset>(std::move(asset));
 }
 

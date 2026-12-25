@@ -4,7 +4,6 @@
 #include "engine/assets/core/Asset.hpp"
 #include "engine/assets/core/AssetHandle.hpp"
 #include "engine/assets/importer/animation/AnimationImportResult.hpp"
-#include "engine/graphics/Device.hpp"
 #include "engine/resources/AnimationAsset.hpp"
 
 #include <memory>
@@ -27,10 +26,8 @@ animation::Keyframe MakeKeyframe(const asset::ParsedKeyframe &src) {
 } // namespace
 
 std::shared_ptr<asset::Asset>
-AnimationFinalizer::Finalize([[maybe_unused]] graphics::Device &device,
-                             asset::AssetHandle handle,
+AnimationFinalizer::Finalize(asset::AssetHandle handle,
                              const asset::AnimationImportResult &data) {
-
   std::shared_ptr<resources::AnimationAsset> animation =
       std::make_shared<resources::AnimationAsset>(handle);
   animation->name = data.name;

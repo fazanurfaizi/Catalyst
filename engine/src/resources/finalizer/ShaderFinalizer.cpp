@@ -9,7 +9,7 @@
 namespace engine::resources {
 
 std::shared_ptr<asset::Asset>
-ShaderFinalizer::Finalize(graphics::Device &device, asset::AssetHandle handle,
+ShaderFinalizer::Finalize(asset::AssetHandle handle,
                           const asset::ShaderImportResult &data) {
   if (data.vertexSource.empty() || data.fragmentSource.empty()) {
     Logger::Error("[ShaderFinalizer] '%s': empty source",
@@ -17,15 +17,8 @@ ShaderFinalizer::Finalize(graphics::Device &device, asset::AssetHandle handle,
     return nullptr;
   }
 
-  auto asset = std::make_shared<resources::ShaderAsset>(handle, device);
+  auto asset = std::make_shared<resources::ShaderAsset>(handle);
   asset->cpu = std::make_shared<const asset::ShaderImportResult>(data);
-
-  if (!asset->EnsureGpu()) {
-    Logger::Error("[ShaderFinalizer] '%s': GPU compile failed",
-                  data.debugName.c_str());
-    return nullptr;
-  }
-
   return std::static_pointer_cast<asset::Asset>(std::move(asset));
 }
 

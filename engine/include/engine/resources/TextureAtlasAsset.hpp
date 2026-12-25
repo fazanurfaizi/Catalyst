@@ -1,13 +1,13 @@
 #pragma once
 
 #include "engine/math/AtlasRegion.hpp"
-#include "engine/render/texture/Texture.hpp"
 #include "engine/resources/TextureAsset.hpp"
 #include "engine/resources/TextureFormat.hpp"
 #include "engine/utils/StringHash.hpp"
 
 #include <glm/glm.hpp>
 
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -20,9 +20,8 @@ public:
   static constexpr RegionId kInvalidRegionId =
       std::numeric_limits<RegionId>::max();
 
-  explicit TextureAtlasAsset(asset::AssetHandle handle,
-                             graphics::Device &device)
-      : TextureAsset(handle, device) {}
+  explicit TextureAtlasAsset(asset::AssetHandle handle)
+      : TextureAsset(handle) {}
 
   static asset::AssetType StaticType() {
     return asset::AssetType::TextureAtlas;
@@ -52,8 +51,6 @@ public:
 
   std::size_t RegionCount() const { return m_regionsById.size(); }
 
-  const render::Texture &GetTexture() const noexcept { return m_texture; }
-
   void AssignRegion(std::string name, math::AtlasRegion region) {
     const RegionId id = static_cast<RegionId>(m_regionsById.size());
     m_regionsById.push_back(region);
@@ -63,13 +60,9 @@ public:
 
   void AssignCpuPixels(const TextureSpecification &spec,
                        std::vector<std::uint8_t> pixels) {
-    ReleaseGpu();
     m_spec = spec;
     m_cpuPixels = std::move(pixels);
   }
-
-protected:
-  bool HandleGpuUpload() const override;
 
 private:
   std::vector<math::AtlasRegion> m_regionsById;

@@ -9,16 +9,12 @@ namespace engine::asset {
 class TextureAtlasImportResult;
 }
 
-namespace engine::graphics {
-class Device;
-}
-
 namespace engine::resources {
 
 class TextureAtlasFinalizer {
 public:
   static std::shared_ptr<asset::Asset>
-  Finalize(graphics::Device &device, asset::AssetHandle handle,
+  Finalize(asset::AssetHandle handle,
            const asset::TextureAtlasImportResult &data);
 };
 

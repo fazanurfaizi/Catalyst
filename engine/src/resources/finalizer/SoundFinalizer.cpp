@@ -11,8 +11,7 @@
 namespace engine::resources {
 
 std::shared_ptr<asset::Asset>
-SoundFinalizer::Finalize([[maybe_unused]] graphics::Device &device,
-                         asset::AssetHandle handle,
+SoundFinalizer::Finalize(asset::AssetHandle handle,
                          const asset::SoundImportResult &data) {
   auto sound = std::make_shared<resources::SoundAsset>(handle);
   sound->sourcePath = data.absolutePath;

@@ -4,7 +4,6 @@
 #include "engine/assets/core/AssetHandle.hpp"
 #include "engine/assets/core/AssetType.hpp"
 #include "engine/assets/importer/font/FontImportResult.hpp"
-#include "engine/render/text/Font.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -20,18 +19,9 @@ public:
 
   std::shared_ptr<const asset::FontImportResult> cpu;
 
-  bool EnsureGpu() const override;
-  bool IsGpuReady() const override { return m_gpu != nullptr; }
-  void ReleaseGpu() const override;
-
   std::uint32_t TextHeight() const noexcept { return cpu ? cpu->textHeight : 0; }
 
   bool HasCpuData() const noexcept { return cpu != nullptr; }
-
-  const render::Font *GpuFont() const noexcept { return m_gpu ? m_gpu.get() : nullptr; }
-
-private:
-  mutable std::shared_ptr<render::Font> m_gpu;
 };
 
 } // namespace engine::resources

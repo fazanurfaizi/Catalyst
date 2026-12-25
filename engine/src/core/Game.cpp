@@ -252,7 +252,7 @@ bool Game::Run() {
                  m_gameConfig.root.c_str());
   }
 
-  resources::RegisterResourceFinalizers(m_finalizers, *m_mainDevice);
+  resources::RegisterResourceFinalizers(m_finalizers);
 
 #ifdef CATALYST_EDITOR
   m_assets = std::make_unique<asset::AssetManagerEditor>(
