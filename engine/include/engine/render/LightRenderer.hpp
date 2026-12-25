@@ -1,10 +1,9 @@
 #pragma once
 
+#include "engine/math/Color.hpp"
 #include "engine/render/lighting/LightBuffer.hpp"
 
-#include <cstddef>
 #include <cstdint>
-#include <glm/glm.hpp>
 #include <memory>
 
 namespace engine::graphics {
@@ -37,25 +36,21 @@ public:
   void UploadTileGrid(const std::uint32_t *offsets, std::size_t offsetCount,
                       const std::uint32_t *indices, std::size_t indexCount);
 
-  void UploadParams(const glm::mat4 &inViewProjection,
-                    const glm::vec3 &ambientColor, int pointCount,
-                    int directionalCount, int spotCount,
-                    std::uint32_t tileCountX, std::uint32_t tileCountY,
-                    const glm::vec2 &tileWorldSize,
+  void UploadParams(const glm::mat4 &inViewProjection, const math::Color &ambientColor,
+                    int pointCount, int directionalCount, int spotCount, std::uint32_t tileCountX,
+                    std::uint32_t tileCountY, const glm::vec2 &tileWorldSize,
                     const glm::vec2 &worldOrigin);
 
-  [[nodiscard]] graphics::BindGroupLayout *Layout() const {
-    return m_layout.get();
-  }
+  [[nodiscard]] graphics::BindGroupLayout *Layout() const { return m_layout.get(); }
   [[nodiscard]] graphics::BindGroup *Group() const { return m_group.get(); }
 
 private:
   void RebuildGroup();
-  bool EnsureStorageBuffer(std::unique_ptr<graphics::Buffer> &buffer,
-                           std::size_t &capacity, std::size_t needed,
-                           const char *debugName);
+  bool EnsureStorageBuffer(std::unique_ptr<graphics::Buffer> &buffer, std::size_t &capacity,
+                           std::size_t needed, const char *debugName);
 
   graphics::Device *m_device = nullptr;
+
   std::unique_ptr<graphics::BindGroupLayout> m_layout;
   std::unique_ptr<graphics::BindGroup> m_group;
 

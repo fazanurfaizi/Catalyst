@@ -3,20 +3,23 @@
 #include "engine/assets/manager/IAssetManager.hpp"
 #include "engine/math/Camera.hpp"
 #include "engine/math/Color.hpp"
+#include "engine/render/LightRenderer.hpp"
 #include "engine/render/lighting/LightBuffer.hpp"
-#include "engine/render/lighting/LightRenderer.hpp"
 #include "engine/render/lighting/LightTileCuller.hpp"
+#include "engine/render/pipeline/FullscreenQuad.hpp"
 #include "engine/render/pipeline/RenderPipeline.hpp"
 #include "engine/render/pipeline/RenderStage.hpp"
 #include "engine/render/pipeline/RenderTarget.hpp"
 #include "engine/render/sprite/SpriteDrawList.hpp"
 #include "engine/render/texture/Texture.hpp"
 #include "engine/resources/ShaderAsset.hpp"
+#include "engine/resources/TextureAsset.hpp"
 #include "engine/scene/Scene.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <unordered_map>
 
 namespace engine::graphics {
 class Device;
@@ -25,6 +28,9 @@ class BindGroupLayout;
 class Buffer;
 class Pipeline;
 class Sampler;
+class RenderPass;
+class ShaderStages;
+class Texture;
 } // namespace engine::graphics
 
 namespace engine::render {
@@ -59,17 +65,16 @@ public:
   // void RenderPhysics();
 
   void Draw(const glm::vec2 &position, const glm::vec2 &scale, float rotation,
-            const math::Color color, const Texture *texture,
-            const glm::vec2 &uvMin = {0, 0}, const glm::vec2 &uvMax = {1, 1},
-            int layer = 0);
+            const math::Color color, const Texture *texture, const glm::vec2 &uvMin = {0, 0},
+            const glm::vec2 &uvMax = {1, 1}, int layer = 0);
 
-  [[nodiscard]] bool BeginStage(RenderStage s) {
-    return m_pipeline.BeginStage(s);
-  }
+  const Texture *GetTexture(const resources::TextureAsset &asset);
+
+  [[nodiscard]] bool BeginStage(RenderStage s) { return m_pipeline.BeginStage(s); }
   void EndStage(RenderStage s) { m_pipeline.EndStage(s); }
   void BlitSource(Attachment src) { m_blitOverride = src; }
 
-  void SetAmbientLight(const glm::vec3 &color) { m_ambientColor = color; }
+  void SetAmbientLight(const math::Color &color) { m_ambientColor = color; }
   LightBuffer &MutableLightBuffer() { return m_lightBuffer; }
 
   [[nodiscard]] std::uint32_t DrawCalls() const { return m_lastDrawCalls; }
@@ -91,15 +96,20 @@ private:
                          const graphics::Texture *lightTexture);
 
   void RefreshShaders();
+  void SyncReloadGeneration();
+  graphics::ShaderStages *GetOrCreateShaderStages(const resources::ShaderAsset &asset);
 
   graphics::Device *m_device = nullptr;
+
   std::unique_ptr<graphics::BindGroupLayout> m_frameLayout;
   std::unique_ptr<graphics::BindGroupLayout> m_textureLayout;
   std::unique_ptr<graphics::BindGroupLayout> m_compositeLayout;
+
   std::unique_ptr<graphics::BindGroup> m_frameGroup;
+
   std::unique_ptr<graphics::Pipeline> m_spritePipeline;
-  std::unique_ptr<graphics::Pipeline> m_compositePipeline;
   std::unique_ptr<graphics::Pipeline> m_lightPipeline;
+  std::unique_ptr<graphics::Pipeline> m_compositePipeline;
 
   std::unique_ptr<graphics::Buffer> m_frameUbo;
   std::unique_ptr<graphics::Buffer> m_compositeParamsUbo;
@@ -107,11 +117,14 @@ private:
   std::unique_ptr<graphics::Buffer> m_spriteCornerVbo;
   std::unique_ptr<graphics::Buffer> m_spriteIndexIbo;
   std::unique_ptr<graphics::Buffer> m_spriteInstanceVbo;
+
   std::size_t m_spriteInstanceCapacity = 0;
+
   std::unique_ptr<graphics::Sampler> m_rtSampler;
   std::unique_ptr<graphics::RenderPass> m_defaultPass;
   std::unique_ptr<Texture> m_defaultTexture;
 
+  std::unique_ptr<SpriteBatch> m_batch;
   SpriteDrawList m_drawList;
   RenderPipeline m_pipeline;
 
@@ -122,8 +135,16 @@ private:
   std::shared_ptr<resources::ShaderAsset> m_lightShader;
   std::shared_ptr<resources::ShaderAsset> m_compositeShader;
 
+  std::unordered_map<asset::AssetHandle, std::unique_ptr<graphics::ShaderStages>> m_shaderStages;
+  std::unordered_map<asset::AssetHandle, std::shared_ptr<const asset::ShaderImportResult>>
+      m_shaderSources;
+  std::unordered_map<asset::AssetHandle, std::unique_ptr<Texture>> m_textureCache;
+
   asset::IAssetManager *m_assets = nullptr;
   std::uint64_t m_shaderGeneration = 0;
+
+  // NOTE: WIP
+  FullscreenQuad m_fullscreenQuad;
 
   LightRenderer m_lightRenderer;
   LightBuffer m_lightBuffer;
@@ -132,7 +153,7 @@ private:
   std::vector<SpriteInstance> m_instanceScratch;
 
   math::Camera m_camera;
-  glm::vec3 m_ambientColor{0.05f};
+  math::Color m_ambientColor = math::kColorWhite;
 
   int m_width = 0, m_height = 0;
   bool m_frameActive = false;

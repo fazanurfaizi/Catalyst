@@ -5,33 +5,25 @@
 #include "engine/graphics/Sampler.hpp"
 #include "engine/resources/TextureFormat.hpp"
 
-#include <glad/gl.h>
-
 #include <vector>
 
 namespace engine::render {
 
 namespace {
 
-struct GLFormat {
-  GLint internalFormat;
-  GLenum pixelFormat;
-  std::uint32_t channels;
-};
-
-GLFormat ToGLFormat(resources::ImageFormat f) {
+graphics::Format ToGraphicsFormat(resources::ImageFormat f) {
   switch (f) {
   case resources::ImageFormat::R8:
-    return {GL_R8, GL_RED, 1};
+    return graphics::Format::R8_Unorm;
   case resources::ImageFormat::RGB8:
-    return {GL_RGB8, GL_RGB, 3};
+    return graphics::Format::RGB8_Unorm;
   case resources::ImageFormat::RGBA8:
-    return {GL_RGBA8, GL_RGBA, 4};
+    return graphics::Format::RGBA8_Unorm;
   case resources::ImageFormat::RGBA32F:
-    return {GL_RGBA32F, GL_RGBA, 4};
+    return graphics::Format::RGBA32_Float;
   case resources::ImageFormat::None:
   default:
-    return {GL_RGBA8, GL_RGBA, 4};
+    return graphics::Format::Undefined;
   }
 }
 } // namespace
@@ -120,7 +112,7 @@ void Texture::Upload(graphics::Device &device, int width, int height,
 
   Release();
 
-  const graphics::Format gpuFormat = resources::ToGraphicsFormat(format);
+  const graphics::Format gpuFormat = ToGraphicsFormat(format);
   if (gpuFormat == graphics::Format::Undefined) {
     return;
   }

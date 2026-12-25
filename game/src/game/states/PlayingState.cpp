@@ -62,7 +62,9 @@ void DrawWorldGrid(engine::render::Renderer &renderer,
   const engine::math::Color evenCell{0.13f, 0.17f, 0.24f, 1.0f};
   const engine::math::Color oddCell{0.16f, 0.20f, 0.28f, 1.0f};
   const engine::math::Color axisCell{0.20f, 0.24f, 0.34f, 1.0f};
-  const auto *tex = &atlas.GetTexture();
+  const auto *tex = renderer.GetTexture(atlas);
+  if (!tex)
+    return;
 
   for (int y = y0; y < y1; ++y) {
     for (int x = x0; x < x1; ++x) {

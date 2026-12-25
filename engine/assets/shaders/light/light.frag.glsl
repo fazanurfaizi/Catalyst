@@ -2,15 +2,6 @@
 
 in vec2 vUV;
 
-layout(std140, binding = 5) uniform LightParams {
-  mat4 uInViewProjection;
-  vec4 uAmbientColor;
-  ivec4 uLightCounts;
-  uvec4 uTileCounts;
-  vec4 uTileWorldSize;
-  vec4 uWorldOrigin;
-};
-
 struct PointLight {
   vec4 position;
   vec4 ambient;
@@ -50,6 +41,14 @@ layout(std430, binding = 3) readonly buffer TileOffsets {
 
 layout(std430, binding = 4) readonly buffer TileIndices {
   uint uTileIndices[];
+};
+layout(std140, binding = 5) uniform LightParams {
+  mat4 uInViewProjection;
+  vec4 uAmbientColor;
+  ivec4 uLightCounts;
+  uvec4 uTileCounts;
+  vec4 uTileWorldSize;
+  vec4 uWorldOrigin;
 };
 
 out vec4 FragColor;

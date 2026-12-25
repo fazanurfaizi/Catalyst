@@ -2,6 +2,8 @@ add_library(engine_render STATIC)
 
 target_sources(engine_render PRIVATE
   Renderer.cpp
+  LightRenderer.cpp
+  TextRenderer.cpp
 
   pipeline/FullscreenQuad.cpp
   pipeline/RenderTarget.cpp
@@ -12,12 +14,10 @@ target_sources(engine_render PRIVATE
   sprite/SpriteDrawList.cpp
 
   text/TextLayout.cpp
-  text/TextRenderer.cpp
   text/Font.cpp
 
   texture/Texture.cpp
 
-  lighting/LightRenderer.cpp
   lighting/LightTileCuller.cpp
 )
 
