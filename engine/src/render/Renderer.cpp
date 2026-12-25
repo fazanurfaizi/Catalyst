@@ -5,36 +5,166 @@
 #include "engine/components/Light.hpp"
 #include "engine/components/Sprite.hpp"
 #include "engine/components/Transform.hpp"
-#include "engine/render/sprite/SpriteBatch.hpp"
-#include "engine/render/sprite/SpriteDrawList.hpp"
+#include "engine/graphics/BindGroup.hpp"
+#include "engine/graphics/BindGroupLayout.hpp"
+#include "engine/graphics/Buffer.hpp"
+#include "engine/graphics/CommandList.hpp"
+#include "engine/graphics/Device.hpp"
+#include "engine/graphics/Pipeline.hpp"
+#include "engine/graphics/Sampler.hpp"
+#include "engine/graphics/Texture.hpp"
 #include "engine/math/Rect.hpp"
+#include "engine/render/sprite/SpriteDrawList.hpp"
 #include "engine/resources/TextureAtlasAsset.hpp"
+#include "engine/resources/builtin/BuiltinShaderQueries.hpp"
 #include "engine/utils/Logger.hpp"
-
-#include "glad/gl.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace engine::render {
+
+namespace {
+
+struct alignas(16) CompositeParamsGpu {
+  int mode;
+  int padding[3];
+};
+static_assert(sizeof(CompositeParamsGpu) == 16,
+              "CompositeParamsGpu must match the std140 CompositeParams block");
+
+constexpr std::size_t kMaxSpriteInstances = 4096;
+constexpr std::size_t kSpriteInstanceStride = sizeof(SpriteInstance);
+
+} // namespace
 
 Renderer::Renderer() = default;
 
 Renderer::~Renderer() = default;
 
-void Renderer::Init(int width, int height) {
+void Renderer::Init(graphics::Device &device, int width, int height) {
   if (width <= 0 || height <= 0) {
     Logger::Error("[Renderer::Init] invalid size %dx%d", width, height);
     return;
   }
 
+  m_device = &device;
   m_width = width;
   m_height = height;
 
-  m_batch = std::make_unique<SpriteBatch>();
+  graphics::BindGroupLayoutCreateInfo frameLayoutInfo;
+  frameLayoutInfo.debugName = "FrameLayout";
+  frameLayoutInfo.bindings.push_back({0, graphics::BindingType::UniformBuffer,
+                                      graphics::ShaderStageFlags::Vertex |
+                                          graphics::ShaderStageFlags::Fragment,
+                                      false});
+  m_frameLayout = device.CreateBindGroupLayout(frameLayoutInfo);
+
+  graphics::BindGroupLayoutCreateInfo textureLayoutInfo;
+  textureLayoutInfo.debugName = "TextureLayout";
+  textureLayoutInfo.bindings.push_back({0, graphics::BindingType::SampledImage,
+                                        graphics::ShaderStageFlags::Fragment,
+                                        false});
+  m_textureLayout = device.CreateBindGroupLayout(textureLayoutInfo);
+
+  graphics::BindGroupLayoutCreateInfo compositeLayoutInfo;
+  compositeLayoutInfo.debugName = "CompositeLayout";
+  compositeLayoutInfo.bindings.push_back(
+      {0, graphics::BindingType::SampledImage,
+       graphics::ShaderStageFlags::Fragment, false});
+  compositeLayoutInfo.bindings.push_back(
+      {1, graphics::BindingType::SampledImage,
+       graphics::ShaderStageFlags::Fragment, false});
+  compositeLayoutInfo.bindings.push_back(
+      {2, graphics::BindingType::UniformBuffer,
+       graphics::ShaderStageFlags::Fragment, false});
+  m_compositeLayout = device.CreateBindGroupLayout(compositeLayoutInfo);
+
+  graphics::BufferCreateInfo frameUboInfo;
+  frameUboInfo.capacity = sizeof(glm::mat4);
+  frameUboInfo.usage = graphics::BufferUsage::Uniform;
+  frameUboInfo.debugName = "FrameUbo";
+  m_frameUbo = device.CreateBuffer(frameUboInfo);
+
+  graphics::BindGroupCreateInfo frameGroupInfo;
+  frameGroupInfo.layout = m_frameLayout.get();
+  frameGroupInfo.debugName = "FrameBindGroup";
+  frameGroupInfo.entries.push_back(
+      {0, m_frameUbo.get(), 0, sizeof(glm::mat4), nullptr, nullptr});
+  m_frameGroup = device.CreateBindGroup(frameGroupInfo);
+
+  graphics::BufferCreateInfo compositeUboInfo;
+  compositeUboInfo.capacity = sizeof(CompositeParamsGpu);
+  compositeUboInfo.usage = graphics::BufferUsage::Uniform;
+  compositeUboInfo.debugName = "CompositeParamsUbo";
+  m_compositeParamsUbo = device.CreateBuffer(compositeUboInfo);
+
+  // clang-format off
+  constexpr float kFullscreenPositions[] = {
+    -1.0f, -1.0f,
+     1.0f, -1.0f,
+     1.0f,  1.0f,
+     1.0f,  1.0f,
+    -1.0f,  1.0f,
+    -1.0f, -1.0f,
+  };
+  // clang-format on
+  graphics::BufferCreateInfo fullscreenInfo;
+  fullscreenInfo.capacity = sizeof(kFullscreenPositions);
+  fullscreenInfo.usage = graphics::BufferUsage::Vertex;
+  fullscreenInfo.initData = kFullscreenPositions;
+  fullscreenInfo.debugName = "FullscreenQuadVbo";
+  m_fullscreenVbo = device.CreateBuffer(fullscreenInfo);
+
+  // clang-format off
+  constexpr float kCornerPositions[] = {
+    -0.5f, -0.5f,
+     0.5f, -0.5f,
+     0.5f,  0.5f,
+    -0.5f,  0.5f,
+  };
+  // clang-format on
+  graphics::BufferCreateInfo cornerInfo;
+  cornerInfo.capacity = sizeof(kCornerPositions);
+  cornerInfo.usage = graphics::BufferUsage::Vertex;
+  cornerInfo.initData = kCornerPositions;
+  cornerInfo.debugName = "SpriteCornersVbo";
+  m_spriteCornerVbo = device.CreateBuffer(cornerInfo);
+
+  constexpr std::uint16_t kSpriteIndices[] = {0, 1, 2, 2, 3, 0};
+  graphics::BufferCreateInfo indexInfo;
+  indexInfo.capacity = sizeof(kSpriteIndices);
+  indexInfo.usage = graphics::BufferUsage::Index;
+  indexInfo.initData = kSpriteIndices;
+  indexInfo.debugName = "SpriteIndicesIbo";
+  m_spriteIndexIbo = device.CreateBuffer(indexInfo);
+
+  m_spriteInstanceCapacity = kMaxSpriteInstances * kSpriteInstanceStride;
+  graphics::BufferCreateInfo instanceInfo;
+  instanceInfo.capacity = m_spriteInstanceCapacity;
+  instanceInfo.usage = graphics::BufferUsage::Vertex;
+  instanceInfo.debugName = "SpriteInstancesVbo";
+  m_spriteInstanceVbo = device.CreateBuffer(instanceInfo);
+
+  graphics::SamplerCreateInfo samplerInfo;
+  samplerInfo.minFilter = graphics::Filter::Linear;
+  samplerInfo.magFilter = graphics::Filter::Linear;
+  samplerInfo.mipmapMode = graphics::Filter::Linear;
+  samplerInfo.wrapU = graphics::AddressMode::ClampToEdge;
+  samplerInfo.wrapV = graphics::AddressMode::ClampToEdge;
+  samplerInfo.debugName = "RenderTargetSampler";
+  m_rtSampler = device.CreateSampler(samplerInfo);
+
+  m_defaultTexture = std::make_unique<Texture>();
+  m_defaultTexture->CreateSolid(*m_device, 0xFFFFFFFF);
+
+  m_lightRenderer.Init(device);
 
   EnsureRenderTargets();
   SetTileCounts(width, height);
@@ -77,6 +207,10 @@ void Renderer::BeginFrame(const math::Camera &camera) {
   EnsureRenderTargets();
 
   m_camera = camera;
+
+  if (m_frameUbo) {
+    m_frameUbo->SetData(0, sizeof(glm::mat4), &m_camera.viewProjection);
+  }
 
   m_drawList.Clear();
   m_pipeline.Reset();
@@ -302,12 +436,13 @@ void Renderer::RenderLights(scene::Scene &scene) {
 }
 
 void Renderer::ExecuteSprite() {
-  m_sceneRT.Bind(0, 0, m_width, m_height);
-  glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  if (!m_device || !m_spritePipeline || !m_frameGroup || !m_spriteCornerVbo ||
+      !m_spriteIndexIbo || !m_spriteInstanceVbo)
+    return;
+
+  auto &cmd = m_device->Cmd();
 
   m_drawList.BuildBatches();
-
   const auto &groups = m_drawList.Groups();
   const auto &cmds = m_drawList.Commands();
 
@@ -316,109 +451,171 @@ void Renderer::ExecuteSprite() {
     m_instanceScratch[i] = cmds[i].instance;
   }
 
+  const std::size_t instanceBytes =
+      m_instanceScratch.size() * sizeof(SpriteInstance);
+  if (instanceBytes > m_spriteInstanceCapacity) {
+    std::size_t newCapacity = std::max(
+        m_spriteInstanceCapacity, kMaxSpriteInstances * kSpriteInstanceStride);
+    while (newCapacity < instanceBytes)
+      newCapacity *= 2;
+
+    graphics::BufferCreateInfo info;
+    info.capacity = newCapacity;
+    info.usage = graphics::BufferUsage::Vertex;
+    info.debugName = "SpriteInstancesVbo";
+    m_spriteInstanceVbo = m_device->CreateBuffer(info);
+    m_spriteInstanceCapacity = newCapacity;
+  }
+  if (instanceBytes > 0) {
+    m_spriteInstanceVbo->SetData(0, instanceBytes, m_instanceScratch.data());
+  }
+
+  cmd.BeginRenderPass(m_sceneRT.Pass());
+  cmd.SetPipeline(*m_spritePipeline);
+  cmd.SetBindGroup(0, *m_frameGroup);
+  cmd.SetVertexBuffer(0, *m_spriteCornerVbo);
+  cmd.SetVertexBuffer(1, *m_spriteInstanceVbo);
+  cmd.SetIndexBuffer(*m_spriteIndexIbo, graphics::IndexFormat::UInt16);
+
   m_lastDrawCalls = 0;
   m_lastQuadCount = static_cast<std::uint32_t>(cmds.size());
 
-  m_batch->Begin(m_camera.viewProjection);
+  for (const auto &group : groups) {
+    const graphics::Texture *gpuTexture = nullptr;
+    const graphics::Sampler *gpuSampler = nullptr;
+    if (group.texture && group.texture->IsValid()) {
+      gpuTexture = group.texture->GetTexture();
+      gpuSampler = group.texture->GetSampler();
+    } else if (m_defaultTexture && m_defaultTexture->IsValid()) {
+      gpuTexture = m_defaultTexture->GetTexture();
+      gpuSampler = m_defaultTexture->GetSampler();
+    }
+    if (!gpuTexture || !gpuSampler)
+      continue;
 
-  for (const auto &g : groups) {
-    m_batch->DrawInstances(m_instanceScratch.data() + g.start, g.count,
-                           g.texture);
+    graphics::BindGroupCreateInfo groupInfo;
+    groupInfo.layout = m_textureLayout.get();
+    groupInfo.debugName = "SpriteTextureBindGroup";
+    groupInfo.entries.push_back({0, nullptr, 0, 0, gpuTexture, gpuSampler});
+
+    auto textureGroup = m_device->CreateBindGroup(groupInfo);
+    cmd.SetBindGroup(1, *textureGroup);
+    cmd.DrawIndexed(6, 0, 0, static_cast<std::uint32_t>(group.count),
+                    static_cast<std::uint32_t>(group.start));
     ++m_lastDrawCalls;
   }
 
-  m_batch->End();
+  cmd.EndRenderPass();
 }
 
 void Renderer::ExecuteLight() {
-  m_lightRT.Bind(0, 0, m_width, m_height);
-  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-  glClear(GL_COLOR_BUFFER_BIT);
-
-  if (!m_lightShader || !m_lightShader->Gpu())
+  if (!m_device || !m_lightPipeline)
     return;
-
-  Shader &shader = *m_lightShader->Gpu();
 
   UpdateTileGrid(m_camera.viewProjection);
   BuildTileGrid();
 
   m_lightRenderer.Upload(m_lightBuffer);
+  m_lightRenderer.UploadParams(
+      glm::inverse(m_camera.viewProjection), m_ambientColor,
+      m_lightBuffer.pointCount, m_lightBuffer.directionalCount,
+      m_lightBuffer.spotCount, m_tileCuller.TilesX(), m_tileCuller.TilesY(),
+      {m_tileCuller.TileWorldW(), m_tileCuller.TileWorldH()},
+      m_tileCuller.WorldOrigin());
 
-  shader.Bind();
-  shader.SetMat4("uInViewProjection", glm::inverse(m_camera.viewProjection));
-  shader.SetVec3("uAmbientColor", m_ambientColor);
-  shader.SetInt("uPointLightCount", m_lightBuffer.pointCount);
-  shader.SetInt("uDirectionalLightCount", m_lightBuffer.directionalCount);
-  shader.SetInt("uSpotLightCount", m_lightBuffer.spotCount);
-  shader.SetUInt("uTileCountX", m_tileCuller.TilesX());
-  shader.SetUInt("uTileCountY", m_tileCuller.TilesY());
-  shader.SetVec2("uTileWorldSize",
-                 {m_tileCuller.TileWorldW(), m_tileCuller.TileWorldH()});
-  shader.SetVec2("uWorldOrigin", m_tileCuller.WorldOrigin());
+  auto *group = m_lightRenderer.Group();
+  if (!group)
+    return;
 
-  m_fullscreenQuad.Draw();
+  auto &cmd = m_device->Cmd();
+  cmd.BeginRenderPass(m_lightRT.Pass());
+  cmd.SetPipeline(*m_lightPipeline);
+  cmd.SetBindGroup(0, *group);
+  cmd.SetVertexBuffer(0, *m_fullscreenVbo);
+  cmd.Draw(6);
+  cmd.EndRenderPass();
 }
 
 void Renderer::ExecuteComposite() {
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  glViewport(0, 0, m_width, m_height);
-  glClear(GL_COLOR_BUFFER_BIT);
-
-  if (!m_compositeShader || !m_compositeShader->Gpu())
-    return;
-
-  Shader &shader = *m_compositeShader->Gpu();
-
-  shader.Bind();
-  m_sceneRT.BindColorTexture(0);
-  m_lightRT.BindColorTexture(1);
-  shader.SetInt("uScene", 0);
-  shader.SetInt("uLight", 1);
-  shader.SetInt("uMode", 0);
-
-  m_fullscreenQuad.Draw();
+  ExecuteFullscreen(0, m_sceneRT.Color(), m_lightRT.Color());
 }
 
 void Renderer::ExecuteBlit(Attachment src) {
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  glViewport(0, 0, m_width, m_height);
-  glClear(GL_COLOR_BUFFER_BIT);
+  if (src == AttachLightColor) {
+    ExecuteFullscreen(2, m_lightRT.Color(), m_sceneRT.Color());
+  } else {
+    ExecuteFullscreen(1, m_sceneRT.Color(), m_lightRT.Color());
+  }
+}
 
-  if (!m_compositeShader || !m_compositeShader->Gpu())
+void Renderer::ExecuteFullscreen(int mode,
+                                 const graphics::Texture *sceneTexture,
+                                 const graphics::Texture *lightTexture) {
+  if (!m_device || !m_compositePipeline || !m_defaultPass ||
+      !m_compositeParamsUbo || !m_rtSampler || !sceneTexture || !lightTexture)
     return;
 
-  Shader &shader = *m_compositeShader->Gpu();
-  shader.Bind();
+  CompositeParamsGpu params{};
+  params.mode = mode;
+  m_compositeParamsUbo->SetData(0, sizeof(params), &params);
 
-  if (src == AttachLightColor) {
-    m_lightRT.BindColorTexture(0);
-    m_sceneRT.BindColorTexture(1);
-    shader.SetInt("uScene", 0);
-    shader.SetInt("uLight", 1);
-    shader.SetInt("uMode", 2);
-  } else {
-    m_sceneRT.BindColorTexture(0);
-    m_lightRT.BindColorTexture(1);
-    shader.SetInt("uScene", 0);
-    shader.SetInt("uLight", 1);
-    shader.SetInt("uMode", 1);
-  }
+  graphics::BindGroupCreateInfo groupInfo;
+  groupInfo.layout = m_compositeLayout.get();
+  groupInfo.debugName = "CompositeBindGroup";
+  groupInfo.entries = {
+      {0, nullptr, 0, 0, sceneTexture, m_rtSampler.get()},
+      {1, nullptr, 0, 0, lightTexture, m_rtSampler.get()},
+      {2, m_compositeParamsUbo.get(), 0, sizeof(CompositeParamsGpu), nullptr,
+       nullptr},
+  };
+  auto group = m_device->CreateBindGroup(groupInfo);
 
-  m_fullscreenQuad.Draw();
+  auto &cmd = m_device->Cmd();
+  cmd.BeginRenderPass(*m_defaultPass);
+  cmd.SetPipeline(*m_compositePipeline);
+  cmd.SetBindGroup(0, *group);
+  cmd.SetVertexBuffer(0, *m_fullscreenVbo);
+  cmd.Draw(6);
+  cmd.EndRenderPass();
 }
 
 void Renderer::ExecuteClearDepth() {
-  m_sceneRT.Bind(0, 0, m_width, m_height);
-  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-  glClear(GL_DEPTH_BUFFER_BIT);
+  if (!m_device)
+    return;
+  auto &cmd = m_device->Cmd();
+  cmd.BeginRenderPass(m_sceneRT.Pass());
+  cmd.EndRenderPass();
 }
 
 void Renderer::EnsureRenderTargets() {
-  if (m_sceneRT.Width() != m_width || m_sceneRT.Height() != m_height) {
-    m_sceneRT.Create(m_width, m_height);
-    m_lightRT.Create(m_width, m_height);
-  }
+  if (!m_device)
+    return;
+
+  const bool targetsMatch =
+      m_sceneRT.Width() == m_width && m_sceneRT.Height() == m_height &&
+      m_lightRT.Width() == m_width && m_lightRT.Height() == m_height;
+  if (targetsMatch && m_defaultPass)
+    return;
+
+  m_sceneRT.Create(*m_device, m_width, m_height);
+  m_lightRT.Create(*m_device, m_width, m_height);
+
+  graphics::RenderPassDescription passInfo;
+  passInfo.width = static_cast<std::uint32_t>(m_width);
+  passInfo.height = static_cast<std::uint32_t>(m_height);
+  passInfo.debugName = "DefaultFramebufferPass";
+
+  graphics::ColorAttachment color;
+  color.texture = nullptr;
+  color.load = graphics::LoadAction::Clear;
+  color.store = graphics::StoreAction::Store;
+  color.clearValue = math::Color{0.0f, 0.0f, 0.0f, 1.0f};
+  passInfo.colors.push_back(color);
+  passInfo.depth.load = graphics::LoadAction::DontCare;
+  passInfo.depth.store = graphics::StoreAction::DontCare;
+
+  m_defaultPass = m_device->CreateRenderPass(passInfo);
+  RebuildPipelines();
 }
 
 void Renderer::UpdateTileGrid(const glm::mat4 &viewProjection) {
@@ -466,30 +663,110 @@ void Renderer::SetTileCounts(int width, int height) {
                            {0.0f, 0.0f}); // size overwritten below
 }
 
+void Renderer::RebuildPipelines() {
+  if (!m_device)
+    return;
+
+  m_spritePipeline.reset();
+  m_compositePipeline.reset();
+  m_lightPipeline.reset();
+
+  graphics::Device &device = *m_device;
+
+  auto buildSpritePipeline = [&] {
+    graphics::PipelineCreateInfo info;
+    info.name = "SpritePipeline";
+    info.shaderStages = m_spriteShader->Stages();
+    info.bindGroupLayouts = {m_frameLayout.get(), m_textureLayout.get()};
+
+    info.vertexInput.strides = {
+        static_cast<std::uint32_t>(2 * sizeof(float)),
+        static_cast<std::uint32_t>(sizeof(SpriteInstance))};
+
+    info.vertexInput.attributes = {
+        {0, 0, graphics::VertexFormat::Float2, 0, 0},
+        {1, 1, graphics::VertexFormat::Float2,
+         static_cast<std::uint32_t>(offsetof(SpriteInstance, position)), 1},
+        {2, 1, graphics::VertexFormat::Float2,
+         static_cast<std::uint32_t>(offsetof(SpriteInstance, scale)), 1},
+        {3, 1, graphics::VertexFormat::Float,
+         static_cast<std::uint32_t>(offsetof(SpriteInstance, rotation)), 1},
+        {4, 1, graphics::VertexFormat::Float4,
+         static_cast<std::uint32_t>(offsetof(SpriteInstance, color)), 1},
+        {5, 1, graphics::VertexFormat::Float4,
+         static_cast<std::uint32_t>(offsetof(SpriteInstance, uvRect)), 1},
+    };
+
+    info.inputAssembly.topology = graphics::PrimitiveTopology::TriangleList;
+    info.colorBlend = graphics::ColorBlendState::AlphaBlend();
+    info.depthStencil = graphics::DepthStencilState::TestDisabled();
+    info.colorAttachmentFormats = {graphics::Format::RGBA16_Float};
+    info.depthAttachmentFormat = graphics::Format::D24_Unorm_S8_Uint;
+    info.sampleCount = 1;
+
+    m_spritePipeline = device.CreatePipeline(info);
+  };
+
+  if (m_spriteShader && m_spriteShader->Stages()) {
+    buildSpritePipeline();
+  }
+
+  if (m_lightShader && m_lightShader->Stages() && m_lightRenderer.Layout()) {
+    graphics::PipelineCreateInfo info;
+    info.name = "LightPipeline";
+    info.shaderStages = m_lightShader->Stages();
+    info.bindGroupLayouts = {m_lightRenderer.Layout()};
+    info.vertexInput.strides = {static_cast<std::uint32_t>(2 * sizeof(float))};
+    info.vertexInput.attributes = {
+        {0, 0, graphics::VertexFormat::Float2, 0, 0},
+    };
+    info.inputAssembly.topology = graphics::PrimitiveTopology::TriangleList;
+    info.colorBlend = graphics::ColorBlendState::Disabled();
+    info.depthStencil = graphics::DepthStencilState::TestDisabled();
+    info.colorAttachmentFormats = {graphics::Format::RGBA16_Float};
+    info.depthAttachmentFormat = graphics::Format::D24_Unorm_S8_Uint;
+    info.sampleCount = 1;
+    m_lightPipeline = device.CreatePipeline(info);
+  }
+
+  if (m_compositeShader && m_compositeShader->Stages()) {
+    graphics::PipelineCreateInfo info;
+    info.name = "CompositePipeline";
+    info.shaderStages = m_compositeShader->Stages();
+    info.bindGroupLayouts = {m_compositeLayout.get()};
+    info.vertexInput.strides = {static_cast<std::uint32_t>(2 * sizeof(float))};
+    info.vertexInput.attributes = {
+        {0, 0, graphics::VertexFormat::Float2, 0, 0},
+    };
+    info.inputAssembly.topology = graphics::PrimitiveTopology::TriangleList;
+    info.colorBlend = graphics::ColorBlendState::Disabled();
+    info.depthStencil = graphics::DepthStencilState::TestDisabled();
+    info.colorAttachmentFormats = {graphics::Format::RGBA8_Unorm};
+    info.depthAttachmentFormat = graphics::Format::Undefined;
+    info.sampleCount = 1;
+    m_compositePipeline = device.CreatePipeline(info);
+  }
+}
+
 void Renderer::RefreshShaders() {
   if (!m_assets)
     return;
 
-  if (auto shader = asset::builtin::AcquireShader(
-          *m_assets, asset::builtin::kLightShader)) {
-    m_lightShader = std::move(shader);
-  }
-
-  if (auto shader = asset::builtin::AcquireShader(
-          *m_assets, asset::builtin::kCompositeShader)) {
-    m_compositeShader = std::move(shader);
-  }
-
-  if (auto shader = asset::builtin::AcquireShader(
-          *m_assets, asset::builtin::kSpriteShader)) {
-    m_spriteShader = std::move(shader);
-
-    if (m_batch) {
-      m_batch->SetShader(m_spriteShader->Gpu());
+  auto acquire =
+      [&](std::string_view name) -> std::shared_ptr<resources::ShaderAsset> {
+    auto shader = resources::builtin::AcquireShader(*m_assets, name);
+    if (shader) {
+      shader->EnsureGpu();
     }
-  }
+    return shader;
+  };
+
+  m_spriteShader = acquire(asset::builtin::kSpriteShader);
+  m_lightShader = acquire(asset::builtin::kLightShader);
+  m_compositeShader = acquire(asset::builtin::kCompositeShader);
 
   m_shaderGeneration = m_assets->GetReloadGeneration();
+  RebuildPipelines();
 }
 
 } // namespace engine::render

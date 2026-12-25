@@ -39,6 +39,7 @@ enum class TextureUsage : std::uint32_t {
   CopySource = 1u << 3,
   CopyDestination = 1u << 4,
 };
+template <> inline constexpr bool kEnableBitmaskOps<TextureUsage> = true;
 
 enum class ResourceState : std::uint8_t {
   Undefined,
@@ -77,7 +78,13 @@ enum class BlendFactor : std::uint8_t {
   OneMinusDstAlpha
 };
 
-enum class BlendEquation : std::uint8_t { Add, Subtract, ReverseSubtract, Min, Max };
+enum class BlendEquation : std::uint8_t {
+  Add,
+  Subtract,
+  ReverseSubtract,
+  Min,
+  Max
+};
 enum class CullMode : std::uint8_t { None, Front, Back };
 enum class FrontFace : std::uint8_t { CounterClockwise, Clockwise };
 enum class Filter : std::uint8_t { Nearest, Linear };
@@ -88,6 +95,7 @@ enum class ShaderStageFlags : std::uint32_t {
   Vertex = 1u << 0,
   Fragment = 1u << 1,
 };
+template <> inline constexpr bool kEnableBitmaskOps<ShaderStageFlags> = true;
 
 [[nodiscard]] auto FormatIsDepth(Format format) -> bool;
 [[nodiscard]] auto FormatHasStencil(Format format) -> bool;

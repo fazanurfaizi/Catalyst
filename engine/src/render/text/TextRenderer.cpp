@@ -2,6 +2,7 @@
 
 #include "engine/render/text/TextLayout.hpp"
 #include "engine/resources/FontAsset.hpp"
+#include "engine/resources/ShaderAsset.hpp"
 #include "engine/utils/Logger.hpp"
 #include "glad/gl.h"
 
@@ -39,6 +40,16 @@ TextRenderer::~TextRenderer() {
   glDeleteBuffers(1, &m_vbo);
 }
 
+void TextRenderer::SetShader(resources::ShaderAsset *shader) {
+  m_shaderOverride = nullptr;
+  if (!shader || !shader->cpu) {
+    return;
+  }
+  if (m_shader.Compile(shader->cpu->vertexSource, shader->cpu->fragmentSource)) {
+    m_shaderOverride = &m_shader;
+  }
+}
+
 // void TextRenderer::Draw(const Font &font, const std::string &text,
 //                         const glm::vec2 &position, float scale,
 //                         const glm::vec4 &color, const glm::mat4 &projection,
@@ -51,7 +62,7 @@ void TextRenderer::Draw(const resources::FontAsset &font,
                         float scale, const glm::vec4 &color,
                         const glm::mat4 &projection, float maxWidth,
                         TextAlignment alignment) {
-  if (!font.EnsureGpu()) {
+  if (!font.IsGpuReady()) {
     Logger::Warn("[TextRenderer] font GPU not ready, skipping draw");
     return;
   }

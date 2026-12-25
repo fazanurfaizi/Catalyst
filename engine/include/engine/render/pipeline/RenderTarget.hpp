@@ -1,6 +1,12 @@
 #pragma once
 
-#include <cstdint>
+#include "engine/graphics/RenderPass.hpp"
+#include "engine/graphics/Texture.hpp"
+#include <memory>
+
+namespace engine::graphics {
+class Device;
+} // namespace engine::graphics
 
 namespace engine::render {
 
@@ -12,28 +18,26 @@ public:
   RenderTarget(const RenderTarget &) = delete;
   RenderTarget &operator=(const RenderTarget &) = delete;
 
-  void Create(int w, int h);
+  void Create(graphics::Device &device, int width, int height);
+  void Resize(graphics::Device &device, int width, int height);
 
-  void Resize(int w, int h);
-
-  void Bind(int viewportX, int viewportY, int viewportW, int viewportH) const;
-  void Unbind(int viewportX, int viewportY, int viewportW, int viewportH) const;
-
-  void BindColorTexture(std::uint32_t unit) const;
-
-  std::uint32_t Fbo() const { return m_fbo; }
-  std::uint32_t ColorTexture() const { return m_color; }
+  graphics::RenderPass &Pass() const { return *m_pass; }
+  graphics::Texture *Color() const { return m_color.get(); }
+  graphics::Texture *Depth() const { return m_depth.get(); }
 
   int Width() const { return m_width; }
   int Height() const { return m_height; }
 
 private:
   void Release();
+  void Rebuild();
 
-  std::uint32_t m_fbo = 0;
-  std::uint32_t m_color = 0;
-  std::uint32_t m_depth = 0;
-  int m_width = 0, m_height = 0;
+  graphics::Device *m_device = nullptr;
+  std::unique_ptr<graphics::Texture> m_color;
+  std::unique_ptr<graphics::Texture> m_depth;
+  std::unique_ptr<graphics::RenderPass> m_pass;
+  int m_width = 0;
+  int m_height = 0;
 };
 
 } // namespace engine::render

@@ -8,6 +8,10 @@
 #include <string>
 #include <vector>
 
+namespace engine::resources {
+class ShaderAsset;
+}
+
 namespace engine::render {
 
 class TextRenderer {
@@ -19,7 +23,7 @@ public:
             float scale, const glm::vec4 &color, const glm::mat4 &projection, float maxWidth = 0.0f,
             TextAlignment alignment = TextAlignment::Left);
 
-  void SetShader(Shader *shader) { m_shaderOverride = shader; }
+  void SetShader(resources::ShaderAsset *shader);
 
 private:
   GLuint m_vao = 0;

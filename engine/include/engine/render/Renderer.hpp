@@ -6,7 +6,6 @@
 #include "engine/render/lighting/LightBuffer.hpp"
 #include "engine/render/lighting/LightRenderer.hpp"
 #include "engine/render/lighting/LightTileCuller.hpp"
-#include "engine/render/pipeline/FullscreenQuad.hpp"
 #include "engine/render/pipeline/RenderPipeline.hpp"
 #include "engine/render/pipeline/RenderStage.hpp"
 #include "engine/render/pipeline/RenderTarget.hpp"
@@ -15,8 +14,18 @@
 #include "engine/resources/ShaderAsset.hpp"
 #include "engine/scene/Scene.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+
+namespace engine::graphics {
+class Device;
+class BindGroup;
+class BindGroupLayout;
+class Buffer;
+class Pipeline;
+class Sampler;
+} // namespace engine::graphics
 
 namespace engine::render {
 
@@ -30,7 +39,7 @@ public:
   Renderer(const Renderer &) = delete;
   Renderer &operator=(const Renderer &) = delete;
 
-  void Init(int width, int height);
+  void Init(graphics::Device &device, int width, int height);
   void Resize(int width, int height);
 
   [[nodiscard]] float AspectRatio() const;
@@ -50,10 +59,13 @@ public:
   // void RenderPhysics();
 
   void Draw(const glm::vec2 &position, const glm::vec2 &scale, float rotation,
-            const math::Color color, const Texture *texture, const glm::vec2 &uvMin = {0, 0},
-            const glm::vec2 &uvMax = {1, 1}, int layer = 0);
+            const math::Color color, const Texture *texture,
+            const glm::vec2 &uvMin = {0, 0}, const glm::vec2 &uvMax = {1, 1},
+            int layer = 0);
 
-  [[nodiscard]] bool BeginStage(RenderStage s) { return m_pipeline.BeginStage(s); }
+  [[nodiscard]] bool BeginStage(RenderStage s) {
+    return m_pipeline.BeginStage(s);
+  }
   void EndStage(RenderStage s) { m_pipeline.EndStage(s); }
   void BlitSource(Attachment src) { m_blitOverride = src; }
 
@@ -68,16 +80,38 @@ private:
   void UpdateTileGrid(const glm::mat4 &viewProjection);
   void BuildTileGrid();
   void SetTileCounts(int width, int height);
+  void RebuildPipelines();
 
   void ExecuteSprite();
   void ExecuteLight();
   void ExecuteComposite();
   void ExecuteBlit(Attachment src);
   void ExecuteClearDepth();
+  void ExecuteFullscreen(int mode, const graphics::Texture *sceneTexture,
+                         const graphics::Texture *lightTexture);
 
   void RefreshShaders();
 
-  std::unique_ptr<SpriteBatch> m_batch;
+  graphics::Device *m_device = nullptr;
+  std::unique_ptr<graphics::BindGroupLayout> m_frameLayout;
+  std::unique_ptr<graphics::BindGroupLayout> m_textureLayout;
+  std::unique_ptr<graphics::BindGroupLayout> m_compositeLayout;
+  std::unique_ptr<graphics::BindGroup> m_frameGroup;
+  std::unique_ptr<graphics::Pipeline> m_spritePipeline;
+  std::unique_ptr<graphics::Pipeline> m_compositePipeline;
+  std::unique_ptr<graphics::Pipeline> m_lightPipeline;
+
+  std::unique_ptr<graphics::Buffer> m_frameUbo;
+  std::unique_ptr<graphics::Buffer> m_compositeParamsUbo;
+  std::unique_ptr<graphics::Buffer> m_fullscreenVbo;
+  std::unique_ptr<graphics::Buffer> m_spriteCornerVbo;
+  std::unique_ptr<graphics::Buffer> m_spriteIndexIbo;
+  std::unique_ptr<graphics::Buffer> m_spriteInstanceVbo;
+  std::size_t m_spriteInstanceCapacity = 0;
+  std::unique_ptr<graphics::Sampler> m_rtSampler;
+  std::unique_ptr<graphics::RenderPass> m_defaultPass;
+  std::unique_ptr<Texture> m_defaultTexture;
+
   SpriteDrawList m_drawList;
   RenderPipeline m_pipeline;
 
@@ -90,8 +124,6 @@ private:
 
   asset::IAssetManager *m_assets = nullptr;
   std::uint64_t m_shaderGeneration = 0;
-
-  FullscreenQuad m_fullscreenQuad;
 
   LightRenderer m_lightRenderer;
   LightBuffer m_lightBuffer;

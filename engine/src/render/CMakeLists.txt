@@ -7,14 +7,15 @@ target_sources(engine_render PRIVATE
   pipeline/RenderTarget.cpp
 
   gl/Shader.cpp
-  texture/Texture.cpp
 
   sprite/SpriteBatch.cpp
   sprite/SpriteDrawList.cpp
 
-  text/Font.cpp
   text/TextLayout.cpp
   text/TextRenderer.cpp
+  text/Font.cpp
+
+  texture/Texture.cpp
 
   lighting/LightRenderer.cpp
   lighting/LightTileCuller.cpp

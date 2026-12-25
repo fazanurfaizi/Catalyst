@@ -1,6 +1,6 @@
 #pragma once
 
-#include <array>
+#include "engine/math/Color.hpp"
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -18,7 +18,7 @@ struct ColorAttachment {
   const Texture *texture{nullptr};
   LoadAction load{LoadAction::Clear};
   StoreAction store{StoreAction::Store};
-  std::array<double, 4> clearValue{0.0, 0.0, 0.0, 0.0};
+  math::Color clearValue{math::kColorTransparent};
 };
 
 struct DepthAttachment {

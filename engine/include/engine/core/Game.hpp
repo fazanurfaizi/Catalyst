@@ -53,7 +53,7 @@ public:
   // Render frames, write a PPM screenshot to outputPath than exit.
   void RequestScreenshot(std::filesystem::path outputPath,
                          std::uint64_t frame = 3);
-#endif // !DEBUG
+#endif // DEBUG
 
   void SetState(std::unique_ptr<GameState> state) {
     m_stateManager.ChangeState(*this, std::move(state));

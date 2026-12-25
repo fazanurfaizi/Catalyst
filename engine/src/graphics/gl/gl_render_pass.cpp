@@ -80,10 +80,11 @@ RenderPassImpl::RenderPassImpl(Device &device,
   for (std::size_t i = 0; i < description.colors.size(); ++i) {
     const ColorAttachment &attachment = description.colors[i];
     if (attachment.texture == nullptr) {
-      Logger::Error("[gl/RenderPass] render pass '%s' mixes the swapchain image "
-                    "with texture attachments",
-                    description.debugName != nullptr ? description.debugName
-                                                     : "<unnamed>");
+      Logger::Error(
+          "[gl/RenderPass] render pass '%s' mixes the swapchain image "
+          "with texture attachments",
+          description.debugName != nullptr ? description.debugName
+                                           : "<unnamed>");
       std::abort();
     }
     glNamedFramebufferTexture(fbo, ToGlColorAttachment(i),
@@ -142,10 +143,10 @@ void RenderPassImpl::Begin(
       continue;
     }
     const std::array<GLfloat, 4> value = {
-        static_cast<GLfloat>(attachment.clearValue[0]),
-        static_cast<GLfloat>(attachment.clearValue[1]),
-        static_cast<GLfloat>(attachment.clearValue[2]),
-        static_cast<GLfloat>(attachment.clearValue[3]),
+        static_cast<GLfloat>(attachment.clearValue.r),
+        static_cast<GLfloat>(attachment.clearValue.g),
+        static_cast<GLfloat>(attachment.clearValue.b),
+        static_cast<GLfloat>(attachment.clearValue.a),
     };
     glClearBufferfv(GL_COLOR, static_cast<GLint>(i), value.data());
   }

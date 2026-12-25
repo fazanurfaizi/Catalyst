@@ -59,12 +59,16 @@ void GLDevice::QueryInfo() {
   GLint maxColorAttachments = 0;
   glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &maxColorAttachments);
 
+  GLint maxTextureSize = 0;
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+
   m_info.backendName = m_backendName;
   m_info.uniformBufferAlignment =
       static_cast<std::uint32_t>(uniformAlignment > 0 ? uniformAlignment : 1);
   m_info.uniformBufferBindingAlignment = m_info.uniformBufferAlignment;
   m_info.maxColorAttachments = static_cast<std::uint32_t>(
       maxColorAttachments > 0 ? maxColorAttachments : 1);
+  m_info.maxTextureSize = static_cast<std::uint32_t>(maxTextureSize);
   m_info.supportsBaseInstance = true;
   m_info.supportsDynamicRendering = false;
 }

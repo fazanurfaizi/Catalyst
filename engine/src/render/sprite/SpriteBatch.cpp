@@ -82,7 +82,7 @@ SpriteBatch::SpriteBatch() {
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-  m_defaultTexture.CreateSolid(0xFFFFFFFF);
+  // m_defaultTexture.CreateSolid(0xFFFFFFFF);
 }
 
 SpriteBatch::~SpriteBatch() { Release(); }
@@ -125,7 +125,7 @@ void SpriteBatch::DrawInstances(const SpriteInstance *data, std::size_t count,
   shader.SetInt("uTexture", 0);
 
   const Texture *tex = texture ? texture : &m_defaultTexture;
-  tex->Bind(0);
+  // tex->Bind(0);
 
   glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr,
                           static_cast<GLsizei>(count));

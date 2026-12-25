@@ -15,7 +15,8 @@ enum class ShaderStage { Vertex, Fragment };
 class ShaderStageSource {
 public:
   ShaderStage stage{ShaderStage::Vertex};
-  std::string path; // .glsl source path
+  std::string path;   // .glsl source path (used when source is empty)
+  std::string source; // inline source (preferred when non-empty)
   std::string entryPoint{"main"};
 };
 

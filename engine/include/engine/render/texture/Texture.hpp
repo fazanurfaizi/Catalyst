@@ -1,8 +1,11 @@
 #pragma once
 
+#include "engine/graphics/Sampler.hpp"
+#include "engine/graphics/Texture.hpp"
 #include "engine/resources/TextureFormat.hpp"
 
 #include <cstdint>
+#include <memory>
 
 namespace engine::render {
 
@@ -17,27 +20,31 @@ public:
   Texture &operator=(Texture &&) noexcept;
 
   // Solid RGBA color
-  void CreateSolid(std::uint32_t rgba);
+  void CreateSolid(graphics::Device &device, std::uint32_t rgba);
 
-  void CreateCheckerboard(int cells, std::uint32_t colorA,
-                          std::uint32_t colorB);
+  void CreateCheckerboard(graphics::Device &device, int cells,
+                          std::uint32_t colorA, std::uint32_t colorB);
 
-  void Upload(int width, int height, resources::ImageFormat format,
-              const std::uint8_t *pixels, bool generateMipmaps = true);
+  void Upload(graphics::Device &device, int width, int height,
+              resources::ImageFormat format, const std::uint8_t *pixels,
+              bool generateMipmaps = true);
 
-  void Bind(std::uint32_t unit = 0) const;
+  bool IsValid() const { return m_texture != nullptr; }
 
-  bool IsValid() const { return m_Id != 0; }
-  std::uint32_t Id() const { return m_Id; }
-  int Width() const { return m_Width; }
-  int Height() const { return m_Height; }
+  graphics::Texture *GetTexture() const noexcept { return m_texture.get(); }
+  graphics::Sampler *GetSampler() const noexcept { return m_sampler.get(); }
+
+  int Width() const { return m_width; }
+  int Height() const { return m_height; }
 
 private:
   void Release();
 
-  std::uint32_t m_Id = 0;
-  int m_Width = 0;
-  int m_Height = 0;
+  std::unique_ptr<graphics::Texture> m_texture;
+  std::unique_ptr<graphics::Sampler> m_sampler;
+
+  int m_width = 0;
+  int m_height = 0;
 };
 
 } // namespace engine::render

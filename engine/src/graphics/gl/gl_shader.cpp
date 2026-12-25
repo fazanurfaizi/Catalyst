@@ -56,8 +56,9 @@ InjectDefines(std::string source,
 
 [[nodiscard]] GLuint CompileStage(const ShaderStagesCreateInfo &createInfo,
                                   const ShaderStageSource &stage) {
-  const std::string source =
-      InjectDefines(ReadSource(stage.path), createInfo.defines);
+  const std::string rawSource =
+      stage.source.empty() ? ReadSource(stage.path) : stage.source;
+  const std::string source = InjectDefines(rawSource, createInfo.defines);
   const GLenum type = stage.stage == ShaderStage::Vertex ? GL_VERTEX_SHADER
                                                          : GL_FRAGMENT_SHADER;
   const char *label =

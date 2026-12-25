@@ -1,5 +1,8 @@
 #include "engine/render/texture/Texture.hpp"
 
+#include "engine/graphics/Device.hpp"
+#include "engine/graphics/Enums.hpp"
+#include "engine/graphics/Sampler.hpp"
 #include "engine/resources/TextureFormat.hpp"
 
 #include <glad/gl.h>
@@ -36,45 +39,46 @@ GLFormat ToGLFormat(resources::ImageFormat f) {
 Texture::~Texture() { Release(); }
 
 Texture::Texture(Texture &&other) noexcept
-    : m_Id(other.m_Id), m_Width(other.m_Width), m_Height(other.m_Height) {
-  other.m_Id = 0;
-  other.m_Width = 0;
-  other.m_Height = 0;
+    : m_texture(std::move(other.m_texture)),
+      m_sampler(std::move(other.m_sampler)), m_width(other.m_width),
+      m_height(other.m_height) {
+  other.m_width = 0;
+  other.m_height = 0;
 }
 
 Texture &Texture::operator=(Texture &&other) noexcept {
   if (this != &other) {
     Release();
-    m_Id = other.m_Id;
-    m_Width = other.m_Width;
-    m_Height = other.m_Height;
-    other.m_Id = 0;
-    other.m_Width = other.m_Height = 0;
+    m_texture = std::move(other.m_texture);
+    m_sampler = std::move(other.m_sampler);
+    m_width = other.m_width;
+    m_height = other.m_height;
+    other.m_width = 0;
+    other.m_height = 0;
   }
   return *this;
 }
 
 void Texture::Release() {
-  if (m_Id) {
-    glDeleteTextures(1, &m_Id);
-    m_Id = 0;
-  }
-  m_Width = 0;
-  m_Height = 0;
+  m_sampler.reset();
+  m_texture.reset();
+  m_width = 0;
+  m_height = 0;
 }
 
-void Texture::CreateSolid(std::uint32_t rgba) {
+void Texture::CreateSolid(graphics::Device &device, std::uint32_t rgba) {
   const std::uint8_t px[4] = {
       static_cast<std::uint8_t>((rgba >> 24) & 0xFF),
       static_cast<std::uint8_t>((rgba >> 16) & 0xFF),
       static_cast<std::uint8_t>((rgba >> 8) & 0xFF),
       static_cast<std::uint8_t>((rgba >> 0) & 0xFF),
   };
-  Upload(1, 1, resources::ImageFormat::RGBA8, px, /*generateMipmaps=*/false);
+  Upload(device, 1, 1, resources::ImageFormat::RGBA8, px,
+         /*generateMipmaps=*/false);
 }
 
-void Texture::CreateCheckerboard(int cells, std::uint32_t colorA,
-                                 std::uint32_t colorB) {
+void Texture::CreateCheckerboard(graphics::Device &device, int cells,
+                                 std::uint32_t colorA, std::uint32_t colorB) {
   if (cells < 1)
     cells = 1;
 
@@ -104,50 +108,53 @@ void Texture::CreateCheckerboard(int cells, std::uint32_t colorA,
       pixels[idx + 3] = src[3];
     }
   }
-  Upload(size, size, resources::ImageFormat::RGBA8, pixels.data(),
+  Upload(device, size, size, resources::ImageFormat::RGBA8, pixels.data(),
          /*generateMipmaps=*/true);
 }
 
-void Texture::Upload(int width, int height, resources::ImageFormat format,
-                     const std::uint8_t *pixels, bool generateMipmaps) {
+void Texture::Upload(graphics::Device &device, int width, int height,
+                     resources::ImageFormat format, const std::uint8_t *pixels,
+                     bool generateMipmaps) {
   if (width <= 0 || height <= 0 || !pixels)
     return;
 
-  const GLFormat gl = ToGLFormat(format);
+  Release();
 
-  if (m_Id) {
-    glBindTexture(GL_TEXTURE_2D, m_Id);
-  } else {
-    glGenTextures(1, &m_Id);
-    glBindTexture(GL_TEXTURE_2D, m_Id);
+  const graphics::Format gpuFormat = resources::ToGraphicsFormat(format);
+  if (gpuFormat == graphics::Format::Undefined) {
+    return;
   }
 
-  glPixelStorei(GL_UNPACK_ALIGNMENT,
-                (format == resources::ImageFormat::R8) ? 1 : 4);
+  graphics::TextureCreateInfo info;
+  info.format = gpuFormat;
+  info.width = static_cast<std::uint32_t>(width);
+  info.height = static_cast<std::uint32_t>(height);
+  info.usage = graphics::TextureUsage::Sampled;
+  info.mipmaps = generateMipmaps;
+  info.debugName = "render::Texture";
 
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA,
-               GL_UNSIGNED_BYTE, pixels);
+  m_texture = device.CreateTexture(info);
 
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  const std::uint32_t bytes = static_cast<std::uint32_t>(width) *
+                              static_cast<std::uint32_t>(height) *
+                              graphics::FormatByteSize(gpuFormat);
 
+  m_texture->SetData(pixels, bytes, 0);
   if (generateMipmaps) {
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                    GL_LINEAR_MIPMAP_LINEAR);
-  } else {
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    m_texture->GenerateMipmaps();
   }
 
-  glBindTexture(GL_TEXTURE_2D, 0);
-  m_Width = width;
-  m_Height = height;
-}
+  graphics::SamplerCreateInfo samplerInfo;
+  samplerInfo.minFilter = graphics::Filter::Linear;
+  samplerInfo.magFilter = graphics::Filter::Linear;
+  samplerInfo.mipmapMode = graphics::Filter::Linear;
+  samplerInfo.wrapU = graphics::AddressMode::ClampToEdge;
+  samplerInfo.wrapV = graphics::AddressMode::ClampToEdge;
+  samplerInfo.debugName = "render::Texture";
 
-void Texture::Bind(std::uint32_t unit) const {
-  glActiveTexture(GL_TEXTURE0 + unit);
-  glBindTexture(GL_TEXTURE_2D, m_Id);
+  m_sampler = device.CreateSampler(samplerInfo);
+  m_width = width;
+  m_height = height;
 }
 
 } // namespace engine::render
