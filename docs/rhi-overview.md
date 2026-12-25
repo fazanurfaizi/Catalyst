@@ -11,6 +11,11 @@ phase 1). No implementation is compiled yet. Everything below describes the
 contract those headers define; the OpenGL backend that satisfies it arrives in
 phases 2-4.
 
+For the asset-side pipeline that feeds this RHI today, see
+[assets-resources-graphics-pipeline.md](./assets-resources-graphics-pipeline.md):
+how CPU assets and resources stay graphics-free and how the render layer owns
+GPU resource caches.
+
 ---
 
 ## 1. The problem
