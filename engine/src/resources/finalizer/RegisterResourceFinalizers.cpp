@@ -21,7 +21,6 @@ void RegisterResourceFinalizers(asset::FinalizerRegistry &reg,
                                 graphics::Device &device) {
   auto &dev = device;
 
-  // CPU-only (tidak capture Device)
   reg.Register<asset::AnimationImportResult>(
       asset::AssetType::Animation,
       [&dev](asset::AssetHandle h, const asset::AnimationImportResult &d) {
@@ -33,7 +32,6 @@ void RegisterResourceFinalizers(asset::FinalizerRegistry &reg,
         return resources::SoundFinalizer::Finalize(dev, h, d);
       });
 
-  // GPU-aware (capture Device&)
   reg.Register<asset::Texture2DImportResult>(
       asset::AssetType::Texture2D,
       [&dev](asset::AssetHandle h, const asset::Texture2DImportResult &d) {
