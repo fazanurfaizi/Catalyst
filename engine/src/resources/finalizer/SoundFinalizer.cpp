@@ -1,16 +1,19 @@
-#include "engine/assets/finalizer/SoundFinalizer.hpp"
+#include "engine/resources/finalizer/SoundFinalizer.hpp"
 
+#include "engine/assets/core/Asset.hpp"
+#include "engine/assets/core/AssetHandle.hpp"
 #include "engine/assets/importer/sound/SoundImportResult.hpp"
 #include "engine/resources/SoundAsset.hpp"
 #include "engine/utils/Logger.hpp"
 
 #include <memory>
 
-namespace engine::asset {
+namespace engine::resources {
 
-std::shared_ptr<Asset>
-SoundFinalizer::Finalize(AssetHandle handle, const SoundImportResult &data,
-                         [[maybe_unused]] bool eagerGpu) {
+std::shared_ptr<asset::Asset>
+SoundFinalizer::Finalize([[maybe_unused]] graphics::Device &device,
+                         asset::AssetHandle handle,
+                         const asset::SoundImportResult &data) {
   auto sound = std::make_shared<resources::SoundAsset>(handle);
   sound->sourcePath = data.absolutePath;
   sound->sampleRate = data.sampleRate;
@@ -27,7 +30,7 @@ SoundFinalizer::Finalize(AssetHandle handle, const SoundImportResult &data,
                   data.absolutePath.c_str());
     return nullptr;
   }
-  return std::static_pointer_cast<Asset>(std::move(sound));
+  return std::static_pointer_cast<asset::Asset>(std::move(sound));
 }
 
-} // namespace engine::asset
+} // namespace engine::resources

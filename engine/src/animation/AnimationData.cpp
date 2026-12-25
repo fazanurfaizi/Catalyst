@@ -1,36 +1,32 @@
-#include "engine/resources/AnimationAsset.hpp"
+#include "engine/animation/AnimationData.hpp"
 
 #include <algorithm>
 
-namespace engine::resources {
+namespace engine::animation {
 
-const std::map<std::string, TrackProperty> StringToTrackProperty = {
-    {"Position", TrackProperty::Position},
-    {"PositionX", TrackProperty::PositionX},
-    {"PositionY", TrackProperty::PositionY},
-    {"PositionZ", TrackProperty::PositionZ},
-    {"Rotation", TrackProperty::Rotation},
-    {"Scale", TrackProperty::Scale},
-    {"ScaleX", TrackProperty::ScaleX},
-    {"ScaleY", TrackProperty::ScaleY},
-    {"Color", TrackProperty::Color},
-    {"ColorR", TrackProperty::ColorR},
-    {"ColorG", TrackProperty::ColorG},
-    {"ColorB", TrackProperty::ColorB},
-    {"ColorA", TrackProperty::ColorA},
-    {"CameraSize", TrackProperty::CameraSize},
+const std::map<std::string, TrackProperty, std::less<>> StringToTrackProperty =
+    {
+        {"None", TrackProperty::None},
+        {"Position", TrackProperty::Position},
+        {"PositionX", TrackProperty::PositionX},
+        {"PositionY", TrackProperty::PositionY},
+        {"PositionZ", TrackProperty::PositionZ},
+        {"Rotation", TrackProperty::Rotation},
+        {"Scale", TrackProperty::Scale},
+        {"ScaleX", TrackProperty::ScaleX},
+        {"ScaleY", TrackProperty::ScaleY},
+        {"Color", TrackProperty::Color},
+        {"ColorR", TrackProperty::ColorR},
+        {"ColorG", TrackProperty::ColorG},
+        {"ColorB", TrackProperty::ColorB},
+        {"ColorA", TrackProperty::ColorA},
+        {"CameraSize", TrackProperty::CameraSize},
 };
 
 void Track::SortKeyframes() {
   std::sort(
       keyframes.begin(), keyframes.end(),
       [](const Keyframe &a, const Keyframe &b) { return a.time < b.time; });
-}
-
-void AnimationAsset::SortKeyframes() {
-  for (Track &track : tracks) {
-    track.SortKeyframes();
-  }
 }
 
 void Keyframe::InitializeZero(TrackProperty property) {
@@ -44,8 +40,6 @@ void Keyframe::InitializeZero(TrackProperty property) {
     break;
   case TrackProperty::Rotation:
   case TrackProperty::CameraSize:
-    value = 0.0f;
-    break;
   case TrackProperty::PositionX:
   case TrackProperty::PositionY:
   case TrackProperty::PositionZ:
@@ -62,7 +56,7 @@ void Keyframe::InitializeZero(TrackProperty property) {
   }
 }
 
-const char *AnimationAsset::TrackPropertyToString(TrackProperty tp) noexcept {
+const char *TrackPropertyToString(TrackProperty tp) noexcept {
   for (const auto &[name, prop] : StringToTrackProperty) {
     if (prop == tp)
       return name.c_str();
@@ -70,16 +64,17 @@ const char *AnimationAsset::TrackPropertyToString(TrackProperty tp) noexcept {
   return "None";
 }
 
-TrackProperty
-AnimationAsset::TrackPropertyFromString(const std::string &str) noexcept {
+TrackProperty TrackPropertyFromString(std::string_view str) noexcept {
   auto it = StringToTrackProperty.find(str);
   return it == StringToTrackProperty.end() ? TrackProperty::None : it->second;
 }
 
-float AnimationAsset::Ease(float t, EaseType easeFunction) noexcept {
+float Ease(float t, [[maybe_unused]] EaseType easeFunction) noexcept {
+  // Easing curves not implemented yet - linear passthrough.
   return t;
 }
-KeyframeValue AnimationAsset::Lerp(KeyframeValue a, KeyframeValue b, float t) {
+
+KeyframeValue Lerp(KeyframeValue a, KeyframeValue b, float t) {
   if (auto pa = std::get_if<float>(&a)) {
     if (auto pb = std::get_if<float>(&b))
       return *pa + (*pb - *pa) * t;
@@ -99,4 +94,4 @@ KeyframeValue AnimationAsset::Lerp(KeyframeValue a, KeyframeValue b, float t) {
   return a;
 }
 
-} // namespace engine::resources
+} // namespace engine::animation

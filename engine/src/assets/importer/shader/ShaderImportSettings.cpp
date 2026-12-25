@@ -1,4 +1,5 @@
 #include "engine/assets/importer/shader/ShaderImportSettings.hpp"
+
 #include "engine/assets/importer/ImportSettings.hpp"
 
 namespace engine::asset {

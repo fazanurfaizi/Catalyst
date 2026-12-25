@@ -79,9 +79,10 @@ int main() {
 
   for (const Case &c : cases) {
     const std::filesystem::path actualPath = tempDir / c.golden;
-    const std::string command = "\"" + gameExe.string() + "\" --scene " +
-                                c.scene + " --screenshot \"" +
-                                actualPath.string() + "\" --frames 3";
+    const std::string command = "cd \"" + sourceDir.string() + "\" && \"" +
+                                gameExe.string() + "\" --scene " + c.scene +
+                                " --screenshot \"" + actualPath.string() +
+                                "\" --frames 3";
 
     CHECK(std::system(command.c_str()) == 0);
 

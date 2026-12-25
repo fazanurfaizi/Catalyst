@@ -1,22 +1,30 @@
 add_library(engine_resources STATIC)
 
 target_sources(engine_resources PRIVATE
-  AnimationAsset.cpp
   FontAsset.cpp
   ShaderAsset.cpp
   TextureAsset.cpp
   Texture2DAsset.cpp
   TextureAtlasAsset.cpp
   TextureFormat.cpp
+
+  finalizer/AnimationFinalizer.cpp
+  finalizer/FontFinalizer.cpp
+  finalizer/SoundFinalizer.cpp
+  finalizer/ShaderFinalizer.cpp
+  finalizer/Texture2DFinalizer.cpp
+  finalizer/TextureAtlasFinalizer.cpp
+
+  finalizer/RegisterResourceFinalizers.cpp
+
+  builtin/BuiltinShaderQueries.cpp
 )
 
 target_include_directories(engine_resources PUBLIC ${CMAKE_SOURCE_DIR}/engine/include)
 
 target_link_libraries(engine_resources
   PUBLIC  engine_utils engine_math engine_graphics engine_assets
-  # Legacy GL objects (Font, Shader, Texture) still live in engine_render
-  # until the RHI port (steps 4-16) removes this back-edge.
-  engine_render
+  PRIVATE glad
 )
 
 target_include_directories(engine_resources PRIVATE

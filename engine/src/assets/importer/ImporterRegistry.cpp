@@ -1,4 +1,5 @@
 #include "engine/assets/importer/ImporterRegistry.hpp"
+
 #include "engine/utils/Logger.hpp"
 
 #include <cassert>

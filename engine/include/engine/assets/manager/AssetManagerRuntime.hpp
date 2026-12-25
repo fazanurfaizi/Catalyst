@@ -4,6 +4,7 @@
 #include "engine/assets/core/Asset.hpp"
 #include "engine/assets/core/AssetHandle.hpp"
 #include "engine/assets/core/AssetRecord.hpp"
+#include "engine/assets/finalizer/FinalizerRegistry.hpp"
 #include "engine/assets/importer/ImporterRegistry.hpp"
 #include "engine/assets/manager/IAssetManager.hpp"
 
@@ -21,7 +22,7 @@ namespace engine::asset {
 
 class AssetManagerRuntime : public IAssetManager {
 public:
-  AssetManagerRuntime(ImporterRegistry &registry,
+  AssetManagerRuntime(ImporterRegistry &registry, FinalizerRegistry &finalizers,
                       std::filesystem::path projectRoot);
   ~AssetManagerRuntime() = default;
 
@@ -67,6 +68,7 @@ public:
 
 protected:
   ImporterRegistry &m_registry;
+  FinalizerRegistry &m_finalizers;
   std::filesystem::path m_projectRoot;
 
   AssetCache m_cache;
@@ -82,11 +84,7 @@ private:
   const AssetRecord *RecordLocked(AssetHandle handle) const;
   AssetRecord *MutableRecordLocked(AssetHandle handle);
 
-  // std::shared_ptr<Asset> PreloadCpuLocked(AssetHandle handle);
-  // std::shared_ptr<Asset> EnsureGpuLocked(AssetHandle handle);
-
   mutable std::mutex m_mutex;
-  std::mutex m_gpuMutex;
 
   std::condition_variable m_cv;
   std::unordered_set<AssetHandle> m_inflight;

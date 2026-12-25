@@ -1,6 +1,5 @@
 #include "engine/resources/TextureAtlasAsset.hpp"
 #include "engine/utils/Logger.hpp"
-#include "glad/gl.h"
 
 namespace engine::resources {
 
@@ -10,24 +9,15 @@ bool TextureAtlasAsset::HandleGpuUpload() const {
     return false;
   }
 
-  GLint glMax = 0;
-  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &glMax);
-
-  if (glMax <= 0) {
-    Logger::Error("[TextureAtlasAsset] no GL context");
+  const std::uint32_t maxSize = m_device.Info().maxTextureSize;
+  if (m_spec.width > maxSize || m_spec.height > maxSize) {
+    Logger::Error("[TextureAtlasAsset] atlas %ux%u exceeds max texture size %u",
+                  m_spec.width, m_spec.height, maxSize);
     return false;
   }
 
-  if (static_cast<GLint>(m_spec.width) > glMax ||
-      static_cast<GLint>(m_spec.height) > glMax) {
-    Logger::Error(
-        "[TextureAtlasAsset] atlas %ux%u exceeds GL_MAX_TEXTURE_SIZE %d",
-        m_spec.width, m_spec.height, glMax);
-    return false;
-  }
-
-  m_texture.Upload(static_cast<int>(m_spec.width),
-                   static_cast<int>(m_spec.height), ImageFormat::RGBA8,
+  m_texture.Upload(m_device, static_cast<int>(m_spec.width),
+                   static_cast<int>(m_spec.height), m_spec.format,
                    m_cpuPixels.data());
   return m_texture.IsValid();
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/resources/TextureAtlasAsset.hpp"
+#include "engine/math/AtlasRegion.hpp"
 #include "engine/utils/StringHash.hpp"
 
 #include <cstdint>
@@ -22,7 +22,7 @@ public:
     int width = 0;
     int height = 0;
     std::vector<std::uint8_t> rgba8;
-    std::vector<std::pair<std::string, resources::AtlasRegion>> regions;
+    std::vector<std::pair<std::string, math::AtlasRegion>> regions;
   };
 
   int AddFromDirectory(const std::string &directory, int maxDimension = 0);
@@ -30,7 +30,8 @@ public:
                    int maxDimension = 512);
   bool AddFromPixels(const std::string &name, int w, int h,
                      const std::uint8_t *rgba8);
-  bool AddSolid(const std::string &name, std::uint32_t rgba, int size = 16);
+  bool AddSolid(const std::string &name, std::uint32_t rgba,
+                std::size_t size = 16);
   bool AddCheckerboard(const std::string &name, int cells, std::uint32_t a,
                        std::uint32_t b);
 

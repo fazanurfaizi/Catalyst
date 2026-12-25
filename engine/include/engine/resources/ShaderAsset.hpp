@@ -2,7 +2,7 @@
 
 #include "engine/assets/core/Asset.hpp"
 #include "engine/assets/importer/shader/ShaderImportResult.hpp"
-#include "engine/render/gl/Shader.hpp"
+#include "engine/graphics/ShaderStages.hpp"
 
 #include <memory>
 
@@ -10,7 +10,8 @@ namespace engine::resources {
 
 class ShaderAsset : public asset::Asset {
 public:
-  explicit ShaderAsset(asset::AssetHandle handle) : asset::Asset(handle) {}
+  ShaderAsset(asset::AssetHandle handle, graphics::Device &device)
+      : asset::Asset(handle), m_device(device) {}
 
   asset::AssetType Type() const override { return StaticType(); }
   static asset::AssetType StaticType() { return asset::AssetType::Shader; }
@@ -18,11 +19,11 @@ public:
   std::shared_ptr<const asset::ShaderImportResult> cpu;
 
   bool EnsureGpu() const override;
-  bool IsGpuReady() const override { return m_gpu != nullptr; }
+  bool IsGpuReady() const override { return m_stages != nullptr; }
   void ReleaseGpu() const override;
 
-  render::Shader *Gpu() const noexcept {
-    return m_gpu ? m_gpu.get() : nullptr;
+  graphics::ShaderStages *Stages() const noexcept {
+    return m_stages ? m_stages.get() : nullptr;
   }
 
   const char *DebugName() const noexcept {
@@ -30,7 +31,8 @@ public:
   }
 
 private:
-  mutable std::shared_ptr<render::Shader> m_gpu;
+  graphics::Device &m_device;
+  mutable std::unique_ptr<graphics::ShaderStages> m_stages;
 };
 
 } // namespace engine::resources

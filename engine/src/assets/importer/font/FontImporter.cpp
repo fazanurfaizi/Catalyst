@@ -1,4 +1,5 @@
 #include "engine/assets/importer/font/FontImporter.hpp"
+
 #include "engine/assets/importer/font/FontImportResult.hpp"
 
 #include <algorithm>
@@ -24,8 +25,9 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
     settings = &kDefaultSettings;
 
   const float pixelSize = settings->pixelSize;
-  const float atlasW = settings->atlasWidth;
-  const float atlasH = settings->atlasHeight;
+  const std::uint32_t atlasW = static_cast<std::uint32_t>(settings->atlasWidth);
+  const std::uint32_t atlasH =
+      static_cast<std::uint32_t>(settings->atlasHeight);
   const std::uint32_t firstCodepoint = settings->firstCodepoint;
   const std::uint32_t charCount = settings->charCount;
 
@@ -120,8 +122,8 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
   std::vector<std::uint8_t> atlasPixels(atlasW * atlasH, 0);
 
   stbtt_pack_context ctx{};
-  if (!stbtt_PackBegin(&ctx, atlasPixels.data(), atlasW, atlasH, 0, 1,
-                       nullptr)) {
+  if (!stbtt_PackBegin(&ctx, atlasPixels.data(), static_cast<int>(atlasW),
+                       static_cast<int>(atlasH), 0, 1, nullptr)) {
     return ImportResult<ImportedAssetDataPtr>::Err(
         ImportError::Make(ImportError::Code::Internal, "stbtt_PackBegin failed")
             .WithPath(request.absolutePath));

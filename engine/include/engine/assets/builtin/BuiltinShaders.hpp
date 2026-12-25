@@ -1,7 +1,7 @@
 #pragma once
 
-#include "engine/assets/core/Asset.hpp"
 #include "engine/assets/core/AssetHandle.hpp"
+#include "engine/assets/core/ImportedAssetData.hpp"
 
 #include <memory>
 #include <span>
@@ -34,10 +34,7 @@ AssetHandle HandleOf(std::string_view name);
 
 std::string PathOf(std::string_view name);
 
-std::shared_ptr<Asset> CreateAsset(AssetHandle handle, std::string_view name);
-
-std::shared_ptr<resources::ShaderAsset> AcquireShader(IAssetManager &assets,
-                                                      std::string_view name);
+std::shared_ptr<ImportedAssetData> CreateImportData(std::string_view name);
 
 } // namespace builtin
 

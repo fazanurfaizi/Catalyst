@@ -1,6 +1,9 @@
 add_library(engine_animation STATIC)
 
-target_sources(engine_animation PRIVATE AnimationLibrary.cpp)
+target_sources(engine_animation PRIVATE
+  AnimationData.cpp
+  AnimationLibrary.cpp
+)
 
 target_include_directories(engine_animation PUBLIC ${CMAKE_SOURCE_DIR}/engine/include)
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/math/AtlasRegion.hpp"
 #include "engine/render/texture/Texture.hpp"
 #include "engine/resources/TextureAsset.hpp"
 #include "engine/resources/TextureFormat.hpp"
@@ -13,26 +14,22 @@
 
 namespace engine::resources {
 
-struct AtlasRegion {
-  glm::vec2 uvMin{0.0f, 0.0f};
-  glm::vec2 uvMax{1.0f, 1.0f};
-};
-
 class TextureAtlasAsset : public TextureAsset {
 public:
   using RegionId = std::uint16_t;
   static constexpr RegionId kInvalidRegionId =
       std::numeric_limits<RegionId>::max();
 
-  explicit TextureAtlasAsset(asset::AssetHandle handle)
-      : TextureAsset(handle) {}
+  explicit TextureAtlasAsset(asset::AssetHandle handle,
+                             graphics::Device &device)
+      : TextureAsset(handle, device) {}
 
   static asset::AssetType StaticType() {
     return asset::AssetType::TextureAtlas;
   }
   asset::AssetType Type() const override { return StaticType(); }
 
-  const AtlasRegion *GetRegion(const std::string &name) const {
+  const math::AtlasRegion *GetRegion(const std::string &name) const {
     auto it = m_nameToId.find(name);
     return it == m_nameToId.end() ? nullptr : &m_regionsById[it->second];
   }
@@ -42,7 +39,7 @@ public:
     return it == m_nameToId.end() ? kInvalidRegionId : it->second;
   }
 
-  const AtlasRegion *GetRegionById(RegionId id) const {
+  const math::AtlasRegion *GetRegionById(RegionId id) const {
     return IsValid(id) ? &m_regionsById[id] : nullptr;
   }
 
@@ -57,7 +54,7 @@ public:
 
   const render::Texture &GetTexture() const noexcept { return m_texture; }
 
-  void AssignRegion(std::string name, AtlasRegion region) {
+  void AssignRegion(std::string name, math::AtlasRegion region) {
     const RegionId id = static_cast<RegionId>(m_regionsById.size());
     m_regionsById.push_back(region);
     m_regionNamesById.emplace_back(name);
@@ -75,7 +72,7 @@ protected:
   bool HandleGpuUpload() const override;
 
 private:
-  std::vector<AtlasRegion> m_regionsById;
+  std::vector<math::AtlasRegion> m_regionsById;
   std::vector<std::string> m_regionNamesById;
   std::unordered_map<std::string, RegionId, StringHash, std::equal_to<>>
       m_nameToId;

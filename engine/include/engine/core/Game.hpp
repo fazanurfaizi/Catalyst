@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/assets/AssetModule.hpp"
+#include "engine/assets/finalizer/FinalizerRegistry.hpp"
 #include "engine/assets/importer/ImporterRegistry.hpp"
 #include "engine/assets/manager/IAssetManager.hpp"
 #include "engine/audio/AudioEngine.hpp"
@@ -127,9 +128,12 @@ private:
   GameStateManager m_stateManager;
 
   asset::ImporterRegistry m_importerRegistry;
+  asset::FinalizerRegistry m_finalizers;
   std::unique_ptr<asset::IAssetManager> m_assets;
 
   GameConfig m_gameConfig{};
+
+  std::unique_ptr<graphics::Device> m_mainDevice;
 
   std::unique_ptr<render::Renderer> m_renderer;
 

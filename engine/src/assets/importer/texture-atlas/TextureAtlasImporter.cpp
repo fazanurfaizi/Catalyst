@@ -1,4 +1,5 @@
 #include "engine/assets/importer/texture-atlas/TextureAtlasImporter.hpp"
+
 #include "engine/assets/core/ImportError.hpp"
 #include "engine/assets/importer/texture-atlas/TextureAtlasBuilder.hpp"
 #include "engine/assets/importer/texture-atlas/TextureAtlasImportResult.hpp"

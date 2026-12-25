@@ -1,6 +1,7 @@
 #include "engine/core/Game.hpp"
 
 #include "engine/assets/core/AssetRecord.hpp"
+#include "engine/resources/finalizer/RegisterResourceFinalizers.hpp"
 #include <cstddef>
 
 #ifdef CATALYST_EDITOR
@@ -129,6 +130,12 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
     return;
   }
 
+  engine::graphics::DeviceCreateInfo deviceInfo;
+  deviceInfo.nativeWindow = m_window->GlfwHandle();
+  deviceInfo.framesInFlight = 2;
+  deviceInfo.vsync = m_config.vsync;
+  m_mainDevice = engine::graphics::Device::Create(deviceInfo);
+
 #ifdef DEBUG
   graphics::DeviceCreateInfo captureCreateInfo;
   captureCreateInfo.nativeWindow = m_window->GlfwHandle();
@@ -139,7 +146,7 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
 
   m_renderer = std::make_unique<render::Renderer>();
   const auto fb = m_window->GetDisplay().FramebufferSize();
-  m_renderer->Init(fb.x, fb.y);
+  m_renderer->Init(*m_mainDevice, fb.x, fb.y);
 
   // Wire window events -> state manager
   m_window->events.onKey = [this](input::Key key, int sc,
@@ -190,6 +197,8 @@ Game::~Game() {
 
   audio::AudioEngine::Get().Shutdown();
   m_assets.reset();
+  m_finalizers = {};
+  m_mainDevice.reset();
 
   if (m_imguiInited) {
     ImGui_ImplOpenGL3_Shutdown();
@@ -243,12 +252,14 @@ bool Game::Run() {
                  m_gameConfig.root.c_str());
   }
 
+  resources::RegisterResourceFinalizers(m_finalizers, *m_mainDevice);
+
 #ifdef CATALYST_EDITOR
-  m_assets = std::make_unique<asset::AssetManagerEditor>(m_importerRegistry,
-                                                         m_gameConfig.root);
+  m_assets = std::make_unique<asset::AssetManagerEditor>(
+      m_importerRegistry, m_finalizers, m_gameConfig.root);
 #else
-  m_assets = std::make_unique<asset::AssetManagerRuntime>(m_importerRegistry,
-                                                          m_gameConfig.root);
+  m_assets = std::make_unique<asset::AssetManagerRuntime>(
+      m_importerRegistry, m_finalizers, m_gameConfig.root);
 #endif
 
   for (auto &record : m_gameConfig.assets) {

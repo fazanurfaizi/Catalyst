@@ -10,10 +10,11 @@
 #include "engine/core/GameConfigSerializer.hpp"
 #include "engine/ecs/Entity.hpp"
 #include "engine/editor/AssetEditor.hpp"
-#include "engine/render/Renderer.hpp"
 #include "engine/math/Color.hpp"
+#include "engine/render/Renderer.hpp"
 #include "engine/resources/SoundAsset.hpp"
 #include "engine/resources/TextureAtlasAsset.hpp"
+#include "engine/resources/builtin/BuiltinShaderQueries.hpp"
 #include "engine/scene/SceneSerializer.hpp"
 #include "engine/systems/AudioSystem.hpp"
 #include "engine/systems/TextRenderSystem.hpp"
@@ -629,9 +630,9 @@ void PlayingState::RefreshTextShader(engine::core::Game &game) {
   if (!assets)
     return;
 
-  if (auto shader = engine::asset::builtin::AcquireShader(
+  if (auto shader = engine::resources::builtin::AcquireShader(
           *assets, engine::asset::builtin::kTextShader)) {
     m_textShaderAsset = std::move(shader);
-    m_textRenderer.SetShader(m_textShaderAsset->Gpu());
+    m_textRenderer.SetShader(m_textShaderAsset.get());
   }
 }
