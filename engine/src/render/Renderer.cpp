@@ -269,6 +269,11 @@ void Renderer::EndFrame() {
     }
   } else {
     Logger::Warn("[Renderer] EndFrame with no submission");
+    if (m_device && m_defaultPass) {
+      auto &cmd = m_device->Cmd();
+      cmd.BeginRenderPass(*m_defaultPass);
+      cmd.EndRenderPass();
+    }
   }
 
   m_drawList.Clear();
@@ -302,8 +307,7 @@ const Texture *Renderer::GetTexture(const resources::TextureAsset &asset) {
   const auto &spec = asset.GetSpecification();
   const auto &pixels = asset.CpuPixels();
   if (spec.width == 0 || spec.height == 0 || pixels.empty()) {
-    Logger::Error("[Renderer] texture %s has no CPU pixel data",
-                  handle.ToString().c_str());
+    Logger::Error("[Renderer] texture %s has no CPU pixel data", handle.ToString().c_str());
     return nullptr;
   }
 
@@ -311,8 +315,7 @@ const Texture *Renderer::GetTexture(const resources::TextureAsset &asset) {
   texture->Upload(*m_device, static_cast<int>(spec.width), static_cast<int>(spec.height),
                   spec.format, pixels.data());
   if (!texture->IsValid()) {
-    Logger::Error("[Renderer] texture upload failed for %s",
-                  handle.ToString().c_str());
+    Logger::Error("[Renderer] texture upload failed for %s", handle.ToString().c_str());
     return nullptr;
   }
 
@@ -389,8 +392,7 @@ void Renderer::RenderSprites(scene::Scene &scene, asset::IAssetManager *assets) 
 
     const Texture *texture = GetTexture(*atlas);
     if (!texture) {
-      Logger::Warn("[Renderer] atlas upload failed for handle %s",
-                   s.atlas.ToString().c_str());
+      Logger::Warn("[Renderer] atlas upload failed for handle %s", s.atlas.ToString().c_str());
       continue;
     }
 
@@ -616,7 +618,7 @@ void Renderer::EnsureRenderTargets() {
   color.texture = nullptr;
   color.load = graphics::LoadAction::Clear;
   color.store = graphics::StoreAction::Store;
-  color.clearValue = math::Color{0.0f, 0.0f, 0.0f, 1.0f};
+  color.clearValue = math::Color{0.15f, 0.20f, 0.30f, 1.0f};
 
   passInfo.colors.push_back(color);
   passInfo.depth.load = graphics::LoadAction::DontCare;
@@ -755,8 +757,7 @@ void Renderer::RebuildPipelines() {
   }
 }
 
-graphics::ShaderStages *
-Renderer::GetOrCreateShaderStages(const resources::ShaderAsset &asset) {
+graphics::ShaderStages *Renderer::GetOrCreateShaderStages(const resources::ShaderAsset &asset) {
   if (!m_device || !asset.cpu)
     return nullptr;
 
@@ -777,8 +778,7 @@ Renderer::GetOrCreateShaderStages(const resources::ShaderAsset &asset) {
 
   auto stages = m_device->CreateShaderStages(info);
   if (!stages) {
-    Logger::Error("[Renderer] shader stage creation failed for %s",
-                  asset.cpu->debugName.c_str());
+    Logger::Error("[Renderer] shader stage creation failed for %s", asset.cpu->debugName.c_str());
     m_shaderSources.erase(handle);
     m_shaderStages.erase(handle);
     return nullptr;

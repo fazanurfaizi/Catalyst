@@ -39,8 +39,7 @@ struct DebugConfig {
 
 class Game {
 public:
-  explicit Game(const platform::WindowConfig &config,
-                const DebugConfig &debug = {},
+  explicit Game(const platform::WindowConfig &config, const DebugConfig &debug = {},
                 std::filesystem::path gameConfigPath = "game.json");
   virtual ~Game();
 
@@ -51,8 +50,7 @@ public:
 
 #ifdef DEBUG
   // Render frames, write a PPM screenshot to outputPath than exit.
-  void RequestScreenshot(std::filesystem::path outputPath,
-                         std::uint64_t frame = 3);
+  void RequestScreenshot(std::filesystem::path outputPath, std::uint64_t frame = 3);
 #endif // DEBUG
 
   void SetState(std::unique_ptr<GameState> state) {
@@ -65,9 +63,7 @@ public:
   input::InputSystem &Input() { return m_window->Input(); }
   const input::InputSystem &Input() const { return m_window->Input(); }
 
-  bool IsKeyDown(input::Key key) const {
-    return m_window && m_window->Input().IsKeyDown(key);
-  }
+  bool IsKeyDown(input::Key key) const { return m_window && m_window->Input().IsKeyDown(key); }
   bool IsMouseDown(input::MouseButton b) const {
     return m_window && m_window->Input().IsMouseDown(b);
   }
@@ -77,8 +73,7 @@ public:
       m_window->RequestClose();
   }
   bool CloseRequested() const {
-    return !m_window || m_window->ShouldClose() ||
-           m_window->Input().CloseRequested();
+    return !m_window || m_window->ShouldClose() || m_window->Input().CloseRequested();
   }
 
   double ElapsedTime() const;
@@ -103,9 +98,7 @@ public:
   const asset::IAssetManager *Assets() const { return m_assets.get(); }
 
   audio::AudioEngine &GetAudio() { return audio::AudioEngine::Get(); }
-  const audio::AudioEngine &GetAudio() const {
-    return audio::AudioEngine::Get();
-  }
+  const audio::AudioEngine &GetAudio() const { return audio::AudioEngine::Get(); }
 
   void SyncConfigFromAssets();
   const GameConfig &GetGameConfig() const { return m_gameConfig; }
@@ -152,13 +145,10 @@ private:
   std::filesystem::path m_screenshotPath;
   std::uint64_t m_screenshotFrame{0};
   bool m_screenshotRequested{false};
-  std::unique_ptr<graphics::Device> m_captureDevice;
 #endif // !DEBUG
 
-  static void ThunkKey(GLFWwindow *window, int key, int scancode, int action,
-                       int mods);
-  static void ThunkMouseButton(GLFWwindow *window, int button, int action,
-                               int mods);
+  static void ThunkKey(GLFWwindow *window, int key, int scancode, int action, int mods);
+  static void ThunkMouseButton(GLFWwindow *window, int button, int action, int mods);
   static void ThunkCursorPos(GLFWwindow *window, double x, double y);
   static void ThunkScroll(GLFWwindow *window, double x, double y);
   static void ThunkFramebufferSize(GLFWwindow *window, int width, int height);

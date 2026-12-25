@@ -63,15 +63,13 @@ void WritePpm(const std::filesystem::path &path, int width, int height,
 
   out << "P6\n" << width << " " << height << "\n255\n";
 
-  std::vector<std::uint8_t> rgb(static_cast<std::size_t>(width) *
-                                static_cast<std::size_t>(height) * 3);
+  std::vector<std::uint8_t> rgb(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
+                                3);
 
   for (int y = 0; y < height; ++y) {
     // ReadBackCapture returns rows already ordered top-down, matching PPM.
-    const std::size_t srcRow =
-        static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4;
-    const std::size_t dstRow =
-        static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 3;
+    const std::size_t srcRow = static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4;
+    const std::size_t dstRow = static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 3;
 
     for (std::size_t x = 0; x < static_cast<std::size_t>(width); ++x) {
       const std::size_t sx = srcRow + static_cast<std::size_t>(x) * 4;
@@ -82,11 +80,9 @@ void WritePpm(const std::filesystem::path &path, int width, int height,
     }
   }
 
-  out.write(reinterpret_cast<const char *>(rgb.data()),
-            static_cast<std::streamsize>(rgb.size()));
+  out.write(reinterpret_cast<const char *>(rgb.data()), static_cast<std::streamsize>(rgb.size()));
   if (!out) {
-    Logger::Error("[Screenshot] failed to write pixel data to '%s'",
-                  path.c_str());
+    Logger::Error("[Screenshot] failed to write pixel data to '%s'", path.c_str());
   }
 }
 
@@ -115,8 +111,7 @@ void InitializeComponentSerialization() {
 
 Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
            std::filesystem::path gameConfigPath)
-    : m_config(config), m_debug(debug),
-      m_gameConfigPath(std::move(gameConfigPath)) {
+    : m_config(config), m_debug(debug), m_gameConfigPath(std::move(gameConfigPath)) {
 
   m_window = platform::Window::Create(m_config);
   if (!m_window) {
@@ -136,36 +131,23 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
   deviceInfo.vsync = m_config.vsync;
   m_mainDevice = engine::graphics::Device::Create(deviceInfo);
 
-#ifdef DEBUG
-  graphics::DeviceCreateInfo captureCreateInfo;
-  captureCreateInfo.nativeWindow = m_window->GlfwHandle();
-  captureCreateInfo.framesInFlight = 2;
-  captureCreateInfo.vsync = false;
-  m_captureDevice = graphics::Device::Create(captureCreateInfo);
-#endif // DEBUG
-
   m_renderer = std::make_unique<render::Renderer>();
   const auto fb = m_window->GetDisplay().FramebufferSize();
   m_renderer->Init(*m_mainDevice, fb.x, fb.y);
 
   // Wire window events -> state manager
-  m_window->events.onKey = [this](input::Key key, int sc,
-                                  input::KeyAction action, int mods) {
+  m_window->events.onKey = [this](input::Key key, int sc, input::KeyAction action, int mods) {
     m_stateManager.OnKey(*this, key, sc, action, mods);
   };
-  m_window->events.onMouseButton = [this](input::MouseButton button,
-                                          input::KeyAction action, int mods) {
+  m_window->events.onMouseButton = [this](input::MouseButton button, input::KeyAction action,
+                                          int mods) {
     m_stateManager.OnMouseButton(*this, button, action, mods);
   };
   m_window->events.onCursorMove = [this](double x, double y) {
     m_stateManager.OnMouseMove(*this, x, y);
   };
-  m_window->events.onScroll = [this](double x, double y) {
-    m_stateManager.OnScroll(*this, x, y);
-  };
-  m_window->events.onResize = [this](int w, int h) {
-    m_stateManager.OnResize(*this, w, h);
-  };
+  m_window->events.onScroll = [this](double x, double y) { m_stateManager.OnScroll(*this, x, y); };
+  m_window->events.onResize = [this](int w, int h) { m_stateManager.OnResize(*this, w, h); };
 
   if (m_debug.enableImGui) {
     IMGUI_CHECKVERSION();
@@ -180,8 +162,7 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
     m_imguiInited = true;
   }
 
-  Logger::Info("GL: %s",
-               reinterpret_cast<const char *>(glGetString(GL_VERSION)));
+  Logger::Info("GL: %s", reinterpret_cast<const char *>(glGetString(GL_VERSION)));
 
   InitializeComponentSerialization();
 }
@@ -255,11 +236,11 @@ bool Game::Run() {
   resources::RegisterResourceFinalizers(m_finalizers);
 
 #ifdef CATALYST_EDITOR
-  m_assets = std::make_unique<asset::AssetManagerEditor>(
-      m_importerRegistry, m_finalizers, m_gameConfig.root);
+  m_assets = std::make_unique<asset::AssetManagerEditor>(m_importerRegistry, m_finalizers,
+                                                         m_gameConfig.root);
 #else
-  m_assets = std::make_unique<asset::AssetManagerRuntime>(
-      m_importerRegistry, m_finalizers, m_gameConfig.root);
+  m_assets = std::make_unique<asset::AssetManagerRuntime>(m_importerRegistry, m_finalizers,
+                                                          m_gameConfig.root);
 #endif
 
   for (auto &record : m_gameConfig.assets) {
@@ -279,8 +260,7 @@ bool Game::Run() {
   m_assets->ClearDirty();
 
 #ifdef CATALYST_EDITOR
-  m_watcher =
-      std::make_unique<asset::AssetWatcher>(std::chrono::milliseconds(500));
+  m_watcher = std::make_unique<asset::AssetWatcher>(std::chrono::milliseconds(500));
 
   for (const auto &record : m_gameConfig.assets) {
     if (record.builtin)
@@ -295,8 +275,7 @@ bool Game::Run() {
     m_watcher->WatchDirectory(record.handle, parent);
 
     Logger::Info("[Game] watching '%s' for handle '%s'", parent.c_str(),
-                 record.name.empty() ? record.path.c_str()
-                                     : record.name.c_str());
+                 record.name.empty() ? record.path.c_str() : record.name.c_str());
   }
   m_watcher->Start();
 #endif
@@ -331,8 +310,13 @@ bool Game::Run() {
     m_window->PollEvents();
 
     const auto fb = m_window->GetDisplay().FramebufferSize();
-    if (fb.x > 0 && fb.y > 0 &&
-        (fb.x != m_renderer->Width() || fb.y != m_renderer->Height())) {
+
+    if (!m_mainDevice->BeginFrame()) {
+      continue;
+    }
+
+    if (fb.x > 0 && fb.y > 0 && (fb.x != m_renderer->Width() || fb.y != m_renderer->Height())) {
+      m_mainDevice->WaitIdle();
       m_renderer->Resize(fb.x, fb.y);
     }
 
@@ -347,7 +331,6 @@ bool Game::Run() {
 
     m_stateManager.LateUpdate(*this, m_clock.DeltaTime());
 
-    m_window->ClearWindow();
     m_stateManager.Render(*this);
 
     if (m_debug.showFps) {
@@ -357,8 +340,8 @@ bool Game::Run() {
         const double fps = m_fpsFrames / m_fpsAccum;
         const double ms = 1000.0 / (fps > 1e-3 ? fps : 1.0);
         char buf[160];
-        std::snprintf(buf, sizeof(buf), "%s  |  %.0f FPS  |  %.2f ms",
-                      m_config.title.c_str(), fps, ms);
+        std::snprintf(buf, sizeof(buf), "%s  |  %.0f FPS  |  %.2f ms", m_config.title.c_str(), fps,
+                      ms);
         m_window->SetTitle(buf);
         m_fpsAccum = 0.0;
         m_fpsFrames = 0;
@@ -379,30 +362,29 @@ bool Game::Run() {
 #ifdef DEBUG
     const bool captureThisFrame =
         m_screenshotRequested && m_clock.FrameCount() >= m_screenshotFrame;
-    auto &swapChain = m_captureDevice->GetSwapChain();
+
     if (captureThisFrame) {
-      swapChain.RequestCapture();
+      m_mainDevice->GetSwapChain().RequestCapture();
     }
+#endif // DEBUG
 
-    swapChain.Present();
+    m_mainDevice->EndFrame();
 
+#ifdef DEBUG
     if (captureThisFrame) {
       std::uint32_t width = 0;
       std::uint32_t height = 0;
       std::vector<std::byte> rgba;
-      if (swapChain.ReadBackCapture(width, height, rgba)) {
-        WritePpm(m_screenshotPath, static_cast<int>(width),
-                 static_cast<int>(height), rgba);
+      if (m_mainDevice->GetSwapChain().ReadBackCapture(width, height, rgba)) {
+        WritePpm(m_screenshotPath, static_cast<int>(width), static_cast<int>(height), rgba);
         Logger::Info("[Screenshot] '%s' %ux%u frame=%llu drawCalls=%u quads=%u",
                      m_screenshotPath.c_str(), width, height,
-                     static_cast<unsigned long long>(m_clock.FrameCount()),
-                     m_renderer->DrawCalls(), m_renderer->QuadCount());
+                     static_cast<unsigned long long>(m_clock.FrameCount()), m_renderer->DrawCalls(),
+                     m_renderer->QuadCount());
       }
       m_screenshotRequested = false;
       m_running = false;
     }
-#else
-    m_window->SwapBuffers();
 #endif // DEBUG
   }
 
@@ -412,8 +394,7 @@ bool Game::Run() {
 }
 
 #ifdef DEBUG
-void Game::RequestScreenshot(std::filesystem::path outputPath,
-                             std::uint64_t frame) {
+void Game::RequestScreenshot(std::filesystem::path outputPath, std::uint64_t frame) {
   m_screenshotPath = std::move(outputPath);
   m_screenshotFrame = frame == 0 ? 1 : frame;
   m_screenshotRequested = true;
@@ -430,11 +411,9 @@ void Game::SyncConfigFromAssets() {
     if (record.builtin)
       continue;
 
-    auto it =
-        std::find_if(m_gameConfig.assets.begin(), m_gameConfig.assets.end(),
-                     [&](const asset::AssetRecord &existing) {
-                       return existing.handle == record.handle;
-                     });
+    auto it = std::find_if(
+        m_gameConfig.assets.begin(), m_gameConfig.assets.end(),
+        [&](const asset::AssetRecord &existing) { return existing.handle == record.handle; });
 
     if (it == m_gameConfig.assets.end()) {
       m_gameConfig.assets.push_back(record);

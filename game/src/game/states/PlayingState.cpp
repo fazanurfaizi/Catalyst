@@ -43,8 +43,7 @@
 #include <string>
 
 namespace {
-void DrawWorldGrid(engine::render::Renderer &renderer,
-                   const engine::math::Rect &bounds,
+void DrawWorldGrid(engine::render::Renderer &renderer, const engine::math::Rect &bounds,
                    const engine::resources::TextureAtlasAsset &atlas) {
   auto *region = atlas.GetRegion("solidWhite");
   if (!region)
@@ -71,10 +70,9 @@ void DrawWorldGrid(engine::render::Renderer &renderer,
       engine::math::Color color =
           (x == 0 || y == 0) ? axisCell : (((x + y) & 1) ? oddCell : evenCell);
 
-      renderer.Draw(
-          {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f},
-          {1.0f, 1.0f}, 0.0f, color, tex, region->uvMin, region->uvMax,
-          static_cast<int>(engine::components::RenderLayer::Ground));
+      renderer.Draw({static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f}, {1.0f, 1.0f},
+                    0.0f, color, tex, region->uvMin, region->uvMax,
+                    static_cast<int>(engine::components::RenderLayer::Ground));
     }
   }
 }
@@ -93,8 +91,7 @@ void PlayingState::ResolveHandles(engine::core::Game &game) {
   m_heroAttackSfxHandle = assets->FindByName("hero_attack_sfx");
 
   if (m_atlasHandle.IsNull())
-    engine::Logger::Error(
-        "[PlayingState] 'main_atlas' not found — render will be broken");
+    engine::Logger::Error("[PlayingState] 'main_atlas' not found — render will be broken");
   if (m_fontHandle.IsNull())
     engine::Logger::Warn("[PlayingState] 'main_font' not found");
   if (m_bgmHandle.IsNull())
@@ -109,12 +106,9 @@ void PlayingState::BuildAnimations() {
     return;
   }
   m_animations = engine::animation::AnimationLibrary{};
-  m_animations.AddStrip("hero_idle", *m_atlasCache, "hero_idle", 10, 0.15f,
-                        true);
-  m_animations.AddStrip("hero_attack", *m_atlasCache, "hero_attack", 10, 0.08f,
-                        false);
-  m_animations.AddStrip("hero_move", *m_atlasCache, "hero_move", 10, 0.10f,
-                        true);
+  m_animations.AddStrip("hero_idle", *m_atlasCache, "hero_idle", 10, 0.15f, true);
+  m_animations.AddStrip("hero_attack", *m_atlasCache, "hero_attack", 10, 0.08f, false);
+  m_animations.AddStrip("hero_move", *m_atlasCache, "hero_move", 10, 0.10f, true);
   m_animations.AddStrip("coin_spin", *m_atlasCache, "coin", 6, 0.08f, true);
 }
 
@@ -130,59 +124,50 @@ void PlayingState::OnEnter(engine::core::Game &game) {
   ResolveHandles(game);
   RefreshTextShader(game);
 
-  for (auto h :
-       {m_fontHandle, m_atlasHandle, m_bgmHandle, m_heroAttackSfxHandle}) {
+  for (auto h : {m_fontHandle, m_atlasHandle, m_bgmHandle, m_heroAttackSfxHandle}) {
     if (!h.IsNull())
       assets->PreloadCpu(h);
   }
 
-  m_atlasCache =
-      assets->Acquire<engine::resources::TextureAtlasAsset>(m_atlasHandle);
+  m_atlasCache = assets->Acquire<engine::resources::TextureAtlasAsset>(m_atlasHandle);
 
   if (!m_atlasCache) {
-    engine::Logger::Error(
-        "[PlayingState] atlas GPU not ready — scene render will fail");
+    engine::Logger::Error("[PlayingState] atlas GPU not ready — scene render will fail");
     return;
   }
 
   if (!m_bgmHandle.IsNull()) {
-    if (auto bgm =
-            assets->Acquire<engine::resources::SoundAsset>(m_bgmHandle)) {
+    if (auto bgm = assets->Acquire<engine::resources::SoundAsset>(m_bgmHandle)) {
       m_music = std::make_unique<engine::audio::MusicPlayer>();
 
       if (!m_music->Load(bgm->sourcePath.string())) {
-        engine::Logger::Error("[PlayingState] failed to load BGM '%s'",
-                              bgm->sourcePath.c_str());
+        engine::Logger::Error("[PlayingState] failed to load BGM '%s'", bgm->sourcePath.c_str());
         m_music.reset();
       } else {
         m_music->SetLooping(true);
         m_music->SetVolume(0.4f);
         m_music->Play();
-        engine::Logger::Info("[PlayingState] BGM started: '%s'",
-                             bgm->sourcePath.c_str());
+        engine::Logger::Info("[PlayingState] BGM started: '%s'", bgm->sourcePath.c_str());
       }
     }
   }
 
   m_lastReloadGen = assets->GetReloadGeneration();
 
-  game.GetWindow().ClearWindow();
   game.GetRenderer().SetAmbientLight({0.03f, 0.04f, 0.25f});
 
   const char *kScenePath = "scene.json";
   if (!engine::scene::SceneSerializer::Load(m_scene, kScenePath)) {
-    engine::Logger::Error("[PlayingState] failed to load scene '%s'",
-                          kScenePath);
+    engine::Logger::Error("[PlayingState] failed to load scene '%s'", kScenePath);
     return;
   }
 
   auto &reg = m_scene.Registry();
 
-  for (auto name : {"MainCamera", "Hero", "Tower", "Enemy", "Coin", "Torch",
-                    "GoldText", "WaveText", "LivesText"}) {
+  for (auto name : {"MainCamera", "Hero", "Tower", "Enemy", "Coin", "Torch", "GoldText", "WaveText",
+                    "LivesText"}) {
     if (!m_scene.FindEntity(name))
-      engine::Logger::Warn("[PlayingState] scene.json missing entity '%s'",
-                           name);
+      engine::Logger::Warn("[PlayingState] scene.json missing entity '%s'", name);
   }
 
   auto camera = m_scene.FindEntity("MainCamera");
@@ -204,8 +189,7 @@ void PlayingState::OnEnter(engine::core::Game &game) {
     auto e = m_scene.FindEntity(name);
     if (!e)
       continue;
-    if (auto *s = reg.TryGet<engine::components::Sprite>(*e);
-        s && !s->regionName.empty()) {
+    if (auto *s = reg.TryGet<engine::components::Sprite>(*e); s && !s->regionName.empty()) {
       ApplyRegion(*e, s->regionName);
     }
   }
@@ -231,8 +215,7 @@ void PlayingState::OnEnter(engine::core::Game &game) {
     if (auto *cam = reg.TryGet<engine::components::Camera2D>(*camera)) {
       cam->active = true;
       if (hero && reg.IsAlive(*hero)) {
-        auto &follow =
-            reg.GetOrEmplace<engine::components::CameraFollow>(*camera);
+        auto &follow = reg.GetOrEmplace<engine::components::CameraFollow>(*camera);
         follow.target = *hero;
       }
     }
@@ -325,8 +308,7 @@ void PlayingState::OnFixedUpdate(engine::core::Game &game, double dt) {
   if (auto torch = m_scene.FindEntity("Torch"); torch && reg.IsAlive(*torch)) {
     if (auto *light = reg.TryGet<engine::components::PointLight>(*torch)) {
       const float t = static_cast<float>(game.ElapsedTime());
-      const float flicker =
-          0.80f + 0.15f * std::sin(t * 12.7f) + 0.05f * std::sin(t * 31.3f);
+      const float flicker = 0.80f + 0.15f * std::sin(t * 12.7f) + 0.05f * std::sin(t * 31.3f);
       light->diffuse = glm::vec3{1.00f, 0.65f, 0.25f} * flicker;
     }
   }
@@ -363,15 +345,12 @@ void PlayingState::OnRender(engine::core::Game &game) {
   renderer.RenderLights(m_scene);
   renderer.EndFrame();
 
-  const glm::mat4 uiProjection =
-      game.Display().UiProjection() / game.Display().AspectRatio();
-  engine::systems::TextRenderSystem(reg, *game.Assets(), m_textRenderer,
-                                    uiProjection);
+  const glm::mat4 uiProjection = game.Display().UiProjection() / game.Display().AspectRatio();
+  engine::systems::TextRenderSystem(reg, *game.Assets(), m_textRenderer, uiProjection);
 }
 
-void PlayingState::OnKey(engine::core::Game &game, engine::input::Key key,
-                         int scancode, engine::input::KeyAction action,
-                         int mods) {
+void PlayingState::OnKey(engine::core::Game &game, engine::input::Key key, int scancode,
+                         engine::input::KeyAction action, int mods) {
   (void)scancode;
   (void)mods;
   if (action != engine::input::KeyAction::Press)
@@ -398,16 +377,13 @@ void PlayingState::OnScroll(engine::core::Game &game, double dx, double dy) {
   glm::vec2 cursorFb = game.Display().CursorToFramebuffer(
       {static_cast<float>(cursor.x), static_cast<float>(cursor.y)});
 
-  const auto before =
-      camera.View(game.Display().AspectRatio()).ScreenToWorld(cursorFb, fbSize);
+  const auto before = camera.View(game.Display().AspectRatio()).ScreenToWorld(cursorFb, fbSize);
   camera.ZoomBy(dy > 0 ? 1.1f : 1.0f / 1.1f);
-  const auto after =
-      camera.View(game.Display().AspectRatio()).ScreenToWorld(cursorFb, fbSize);
+  const auto after = camera.View(game.Display().AspectRatio()).ScreenToWorld(cursorFb, fbSize);
   camera.Move(before - after);
 }
 
-void PlayingState::OnMouseButton(engine::core::Game &game,
-                                 engine::input::MouseButton button,
+void PlayingState::OnMouseButton(engine::core::Game &game, engine::input::MouseButton button,
                                  engine::input::KeyAction action, int mods) {
   (void)mods;
   if (action != engine::input::KeyAction::Press)
@@ -430,8 +406,7 @@ void PlayingState::OnMouseButton(engine::core::Game &game,
   auto cursor = in.CursorPos();
   glm::vec2 cursorFb = game.Display().CursorToFramebuffer(
       {static_cast<float>(cursor.x), static_cast<float>(cursor.y)});
-  glm::vec2 worldPos =
-      camera.View(game.Display().AspectRatio()).ScreenToWorld(cursorFb, fbSize);
+  glm::vec2 worldPos = camera.View(game.Display().AspectRatio()).ScreenToWorld(cursorFb, fbSize);
 
   if (button == engine::input::MouseButton::Left) {
     if (auto *anim = reg.TryGet<engine::components::Animator>(*heroE)) {
@@ -469,11 +444,9 @@ void PlayingState::ReloadAssets(engine::core::Game &game) {
   if (!assets)
     return;
 
-  auto newAtlas =
-      assets->Acquire<engine::resources::TextureAtlasAsset>(m_atlasHandle);
+  auto newAtlas = assets->Acquire<engine::resources::TextureAtlasAsset>(m_atlasHandle);
   if (!newAtlas) {
-    engine::Logger::Warn(
-        "[PlayingState] reload: atlas unavailable — keeping previous");
+    engine::Logger::Warn("[PlayingState] reload: atlas unavailable — keeping previous");
     return;
   }
   m_atlasCache = std::move(newAtlas);
@@ -494,8 +467,7 @@ void PlayingState::ReloadAssets(engine::core::Game &game) {
     auto e = m_scene.FindEntity(name);
     if (!e)
       continue;
-    if (auto *t =
-            m_scene.Registry().TryGet<engine::components::TextComponent>(*e)) {
+    if (auto *t = m_scene.Registry().TryGet<engine::components::TextComponent>(*e)) {
       t->font = m_fontHandle;
     }
   }
@@ -507,8 +479,8 @@ void PlayingState::ApplyRegion(engine::ecs::Entity e, std::string_view region) {
   if (!m_atlasCache)
     return;
   if (!m_atlasCache->GetRegion(std::string(region))) {
-    engine::Logger::Warn("[PlayingState] unknown region: %.*s",
-                         static_cast<int>(region.size()), region.data());
+    engine::Logger::Warn("[PlayingState] unknown region: %.*s", static_cast<int>(region.size()),
+                         region.data());
     return;
   }
   auto &s = m_scene.Registry().Get<engine::components::Sprite>(e);
@@ -556,17 +528,16 @@ void PlayingState::DrawSceneDebug(engine::core::Game &game) {
   ImGui::Separator();
 
   if (assets) {
-    ImGui::Text("Atlas handle: %s", m_atlasHandle.IsNull()
-                                        ? "(null)"
-                                        : m_atlasHandle.ToString().c_str());
+    ImGui::Text("Atlas handle: %s",
+                m_atlasHandle.IsNull() ? "(null)" : m_atlasHandle.ToString().c_str());
     if (ImGui::Button("Force Reimport Atlas"))
       assets->Reimport(m_atlasHandle);
 
     if (ImGui::Button("Save Game Config")) {
       game.SyncConfigFromAssets();
 
-      if (engine::core::GameConfigSerializer::Save(
-              game.GetGameConfig(), game.GetGameConfig().configPath)) {
+      if (engine::core::GameConfigSerializer::Save(game.GetGameConfig(),
+                                                   game.GetGameConfig().configPath)) {
         assets->ClearDirty();
       } else {
         engine::Logger::Error("[PlayingState] failed to save game config");
@@ -602,9 +573,8 @@ void PlayingState::DrawSceneDebug(engine::core::Game &game) {
   if (ImGui::Button("Spawn Particle Emitter") && m_atlasCache) {
     auto e = m_scene.CreateEntity("Emitter" + std::to_string(rand()));
     reg.Emplace<engine::components::Transform>(
-        e,
-        engine::components::Transform{
-            .position = {(float)(rand() % 20 - 10), (float)(rand() % 14 - 7)}});
+        e, engine::components::Transform{
+               .position = {(float)(rand() % 20 - 10), (float)(rand() % 14 - 7)}});
 
     reg.Emplace<engine::components::ParticleEmitter>(
         e, engine::components::ParticleEmitter{
@@ -632,8 +602,8 @@ void PlayingState::RefreshTextShader(engine::core::Game &game) {
   if (!assets)
     return;
 
-  if (auto shader = engine::resources::builtin::AcquireShader(
-          *assets, engine::asset::builtin::kTextShader)) {
+  if (auto shader =
+          engine::resources::builtin::AcquireShader(*assets, engine::asset::builtin::kTextShader)) {
     m_textShaderAsset = std::move(shader);
     m_textRenderer.SetShader(m_textShaderAsset.get());
   }
