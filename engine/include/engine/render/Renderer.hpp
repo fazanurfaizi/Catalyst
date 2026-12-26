@@ -16,7 +16,6 @@
 #include "engine/resources/TextureAsset.hpp"
 #include "engine/scene/Scene.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
@@ -31,6 +30,7 @@ class Sampler;
 class RenderPass;
 class ShaderStages;
 class Texture;
+class RingBuffer;
 } // namespace engine::graphics
 
 namespace engine::render {
@@ -95,6 +95,10 @@ private:
   void ExecuteFullscreen(int mode, const graphics::Texture *sceneTexture,
                          const graphics::Texture *lightTexture);
 
+  void InvalidateCompositeGroups();
+  graphics::BindGroup *GetOrCreateCompositeGroup(const graphics::Texture *sceneTexture,
+                                                 const graphics::Texture *lightTexture);
+
   void RefreshShaders();
   void SyncReloadGeneration();
   graphics::ShaderStages *GetOrCreateShaderStages(const resources::ShaderAsset &asset);
@@ -105,24 +109,31 @@ private:
   std::unique_ptr<graphics::BindGroupLayout> m_textureLayout;
   std::unique_ptr<graphics::BindGroupLayout> m_compositeLayout;
 
+  std::unique_ptr<graphics::RingBuffer> m_frameRing;
+  std::unique_ptr<graphics::RingBuffer> m_compositeParamsRing;
   std::unique_ptr<graphics::BindGroup> m_frameGroup;
 
   std::unique_ptr<graphics::Pipeline> m_spritePipeline;
   std::unique_ptr<graphics::Pipeline> m_lightPipeline;
   std::unique_ptr<graphics::Pipeline> m_compositePipeline;
 
-  std::unique_ptr<graphics::Buffer> m_frameUbo;
-  std::unique_ptr<graphics::Buffer> m_compositeParamsUbo;
-  std::unique_ptr<graphics::Buffer> m_fullscreenVbo;
-  std::unique_ptr<graphics::Buffer> m_spriteCornerVbo;
-  std::unique_ptr<graphics::Buffer> m_spriteIndexIbo;
-  std::unique_ptr<graphics::Buffer> m_spriteInstanceVbo;
-
-  std::size_t m_spriteInstanceCapacity = 0;
-
   std::unique_ptr<graphics::Sampler> m_rtSampler;
   std::unique_ptr<graphics::RenderPass> m_defaultPass;
   std::unique_ptr<Texture> m_defaultTexture;
+
+  std::uint32_t m_frameOffset = 0;
+
+  std::unordered_map<asset::AssetHandle, std::unique_ptr<graphics::ShaderStages>> m_shaderStages;
+  std::unordered_map<asset::AssetHandle, std::shared_ptr<const asset::ShaderImportResult>>
+      m_shaderSources;
+  std::unordered_map<asset::AssetHandle, std::unique_ptr<Texture>> m_textureCache;
+
+  std::shared_ptr<resources::ShaderAsset> m_spriteShader;
+  std::shared_ptr<resources::ShaderAsset> m_lightShader;
+  std::shared_ptr<resources::ShaderAsset> m_compositeShader;
+
+  asset::IAssetManager *m_assets = nullptr;
+  std::uint64_t m_shaderGeneration = 0;
 
   std::unique_ptr<SpriteBatch> m_batch;
   SpriteDrawList m_drawList;
@@ -131,17 +142,8 @@ private:
   RenderTarget m_sceneRT;
   RenderTarget m_lightRT;
 
-  std::shared_ptr<resources::ShaderAsset> m_spriteShader;
-  std::shared_ptr<resources::ShaderAsset> m_lightShader;
-  std::shared_ptr<resources::ShaderAsset> m_compositeShader;
-
-  std::unordered_map<asset::AssetHandle, std::unique_ptr<graphics::ShaderStages>> m_shaderStages;
-  std::unordered_map<asset::AssetHandle, std::shared_ptr<const asset::ShaderImportResult>>
-      m_shaderSources;
-  std::unordered_map<asset::AssetHandle, std::unique_ptr<Texture>> m_textureCache;
-
-  asset::IAssetManager *m_assets = nullptr;
-  std::uint64_t m_shaderGeneration = 0;
+  std::unique_ptr<graphics::BindGroup> m_compositeSceneLightGroup;
+  std::unique_ptr<graphics::BindGroup> m_compositeLightSceneGroup;
 
   // NOTE: WIP
   FullscreenQuad m_fullscreenQuad;
@@ -149,8 +151,6 @@ private:
   LightRenderer m_lightRenderer;
   LightBuffer m_lightBuffer;
   LightTileCuller m_tileCuller;
-
-  std::vector<SpriteInstance> m_instanceScratch;
 
   math::Camera m_camera;
   math::Color m_ambientColor = math::kColorWhite;

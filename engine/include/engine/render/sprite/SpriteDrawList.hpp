@@ -1,7 +1,7 @@
 #pragma once
 
-#include "engine/render/texture/Texture.hpp"
 #include "engine/math/Color.hpp"
+#include "engine/render/texture/Texture.hpp"
 #include <glm/glm.hpp>
 #include <vector>
 
@@ -18,11 +18,6 @@ struct SpriteInstance {
 
 static_assert(sizeof(SpriteInstance) == 64, "SpriteInstance must be 64");
 
-struct SpriteCommand {
-  SpriteInstance instance;
-  const Texture *texture;
-};
-
 class SpriteDrawList {
 public:
   struct Group {
@@ -32,17 +27,17 @@ public:
   };
 
   void Clear();
-  void Push(const glm::vec2 &pos, const glm::vec2 &scale, float rotation,
-            const math::Color &color, const Texture *texture,
-            const glm::vec2 &uvMin, const glm::vec2 &uvMax);
+  void Push(const glm::vec2 &pos, const glm::vec2 &scale, float rotation, const math::Color &color,
+            const Texture *texture, const glm::vec2 &uvMin, const glm::vec2 &uvMax);
   void BuildBatches();
 
-  std::size_t Size() const { return m_commands.size(); }
+  std::size_t Size() const { return m_instances.size(); }
   const std::vector<Group> &Groups() const { return m_groups; }
-  const std::vector<SpriteCommand> &Commands() const { return m_commands; }
+  const std::vector<SpriteInstance> &Instances() const { return m_instances; }
 
 private:
-  std::vector<SpriteCommand> m_commands;
+  std::vector<SpriteInstance> m_instances;
+  std::vector<const Texture *> m_textures;
   std::vector<Group> m_groups;
 };
 

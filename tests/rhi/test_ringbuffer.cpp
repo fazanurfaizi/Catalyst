@@ -17,8 +17,7 @@
 
 namespace {
 
-[[nodiscard]] std::size_t AlignUpForTest(std::size_t value,
-                                         std::size_t alignment) {
+[[nodiscard]] std::size_t AlignUpForTest(std::size_t value, std::size_t alignment) {
   if (alignment <= 1) {
     return value;
   }
@@ -26,8 +25,7 @@ namespace {
   return remainder == 0 ? value : value + (alignment - remainder);
 }
 
-[[nodiscard]] std::uint8_t ReadByteAt(engine::graphics::Buffer &buffer,
-                                      std::size_t offset) {
+[[nodiscard]] std::uint8_t ReadByteAt(engine::graphics::Buffer &buffer, std::size_t offset) {
   const std::span<std::byte> mapped = buffer.Map();
   if (offset >= mapped.size()) {
     return 0;
@@ -64,10 +62,8 @@ void RunRingBufferTests() {
     return;
   }
 
-  const std::size_t alignment =
-      std::max<std::size_t>(1, device->Info().uniformBufferAlignment);
-  const std::size_t framesInFlight =
-      std::max<std::uint32_t>(1, device->FramesInFlight());
+  const std::size_t alignment = std::max<std::size_t>(1, device->Info().uniformBufferAlignment);
+  const std::size_t framesInFlight = std::max<std::uint32_t>(1, device->FramesInFlight());
   const std::size_t slotBudget = 2048;
 
   engine::graphics::RingBufferCreateInfo ringInfo;
@@ -77,8 +73,8 @@ void RunRingBufferTests() {
   engine::graphics::RingBuffer ring(*device, ringInfo);
 
   CHECK(ring.Capacity() == framesInFlight * slotBudget);
-  const std::size_t slotSize = (ring.Capacity() / framesInFlight) -
-                               ((ring.Capacity() / framesInFlight) % alignment);
+  const std::size_t slotSize =
+      (ring.Capacity() / framesInFlight) - ((ring.Capacity() / framesInFlight) % alignment);
   CHECK(slotSize >= 1024);
   CHECK(slotSize % alignment == 0);
 
@@ -161,4 +157,70 @@ void RunRingBufferTests() {
   device->EndFrame();
   ring.OnFrameCompleted(2);
 
+  engine::graphics::DeviceCreateInfo info3;
+  info3.nativeWindow = window->GlfwHandle();
+  info3.framesInFlight = 3;
+  info3.vsync = false;
+
+  auto device3 = engine::graphics::Device::Create(info3);
+  CHECK(device3 != nullptr);
+  if (device3 == nullptr) {
+    return;
+  }
+
+  constexpr std::size_t kSlotBudget3 = 1024;
+  const std::size_t frames3 = std::max<std::uint32_t>(1, device3->FramesInFlight());
+  CHECK(frames3 == 3);
+
+  engine::graphics::RingBufferCreateInfo ringInfo3;
+  ringInfo3.size = frames3 * kSlotBudget3;
+  ringInfo3.debugName = "test_ring_buffer_3";
+
+  engine::graphics::RingBuffer ring3(*device3, ringInfo3);
+
+  const std::size_t slotSize3 =
+      (ring3.Capacity() / frames3) - ((ring3.Capacity() / frames3) % alignment);
+  CHECK(slotSize3 >= 128);
+
+  std::size_t offsets3[3] = {};
+  for (std::uint64_t frame = 0; frame < 3; ++frame) {
+    CHECK(device3->BeginFrame());
+    CHECK(device3->FrameIndex() == frame);
+
+    auto range = ring3.Acquire(128, 0);
+    offsets3[static_cast<std::size_t>(frame)] = range.Offset();
+    CHECK(range.Offset() >= frame * slotSize3);
+    CHECK(range.Offset() + range.Span().size() <= (frame + 1) * slotSize3);
+    CHECK(range.Offset() % alignment == 0);
+
+    const auto value = static_cast<std::byte>(0x30u + static_cast<unsigned>(frame));
+    std::fill(range.Span().begin(), range.Span().end(), value);
+
+    device3->EndFrame();
+    ring3.OnFrameCompleted(frame);
+  }
+
+  // Frames 0, 1, 2 occupy disjoint slots.
+  CHECK(offsets3[0] < slotSize3);
+  CHECK(offsets3[1] >= slotSize3 && offsets3[1] < 2 * slotSize3);
+  CHECK(offsets3[2] >= 2 * slotSize3 && offsets3[2] < 3 * slotSize3);
+
+  // Frame 3 waits on the frame-0 fence in BeginFrame, then reuses slot 0.
+  CHECK(device3->BeginFrame());
+  CHECK(device3->FrameIndex() == 3);
+
+  auto frameThree = ring3.Acquire(128, 0);
+  CHECK(frameThree.Offset() == 0);
+  CHECK(frameThree.Offset() == offsets3[0]);
+  CHECK(frameThree.Offset() + frameThree.Span().size() <= slotSize3);
+
+  // Frames 1 and 2 remain untouched.
+  CHECK(ReadByteAt(ring3.GetBuffer(), offsets3[1]) == 0x31);
+  CHECK(ReadByteAt(ring3.GetBuffer(), offsets3[2]) == 0x32);
+
+  std::fill(frameThree.Span().begin(), frameThree.Span().end(), std::byte{0x33});
+  CHECK(ReadByteAt(ring3.GetBuffer(), offsets3[0]) == 0x33);
+
+  device3->EndFrame();
+  ring3.OnFrameCompleted(3);
 }

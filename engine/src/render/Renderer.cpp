@@ -13,6 +13,7 @@
 #include "engine/graphics/Enums.hpp"
 #include "engine/graphics/Pipeline.hpp"
 #include "engine/graphics/RenderPass.hpp"
+#include "engine/graphics/RingBuffer.hpp"
 #include "engine/graphics/Sampler.hpp"
 #include "engine/graphics/ShaderStages.hpp"
 #include "engine/math/Color.hpp"
@@ -29,7 +30,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
+#include <stdalign.h>
 #include <vector>
 
 namespace engine::render {
@@ -50,7 +53,23 @@ constexpr std::size_t kSpriteInstanceStride = sizeof(SpriteInstance);
 
 Renderer::Renderer() = default;
 
-Renderer::~Renderer() = default;
+Renderer::~Renderer() {
+  if (m_batch) {
+    m_batch->InvalidateTextureGroups();
+  }
+  m_batch.reset();
+  InvalidateCompositeGroups();
+  m_fullscreenQuad.Release();
+  m_frameGroup.reset();
+  m_defaultPass.reset();
+  m_defaultTexture.reset();
+  m_textureCache.clear();
+  m_shaderStages.clear();
+  m_shaderSources.clear();
+  m_spritePipeline.reset();
+  m_lightPipeline.reset();
+  m_compositePipeline.reset();
+};
 
 void Renderer::Init(graphics::Device &device, int width, int height) {
   if (width <= 0 || height <= 0) {
@@ -61,12 +80,16 @@ void Renderer::Init(graphics::Device &device, int width, int height) {
   m_device = &device;
   m_width = width;
   m_height = height;
+  m_frameActive = false;
+  m_hasSprites = false;
+  m_hasLights = false;
+  m_blitOverride = AttachNone;
 
   graphics::BindGroupLayoutCreateInfo frameLayoutInfo;
   frameLayoutInfo.debugName = "FrameLayout";
   frameLayoutInfo.bindings.push_back(
       {0, graphics::BindingType::UniformBuffer,
-       graphics::ShaderStageFlags::Vertex | graphics::ShaderStageFlags::Fragment, false});
+       graphics::ShaderStageFlags::Vertex | graphics::ShaderStageFlags::Fragment, true});
   m_frameLayout = device.CreateBindGroupLayout(frameLayoutInfo);
 
   graphics::BindGroupLayoutCreateInfo textureLayoutInfo;
@@ -82,74 +105,32 @@ void Renderer::Init(graphics::Device &device, int width, int height) {
   compositeLayoutInfo.bindings.push_back(
       {1, graphics::BindingType::SampledImage, graphics::ShaderStageFlags::Fragment, false});
   compositeLayoutInfo.bindings.push_back(
-      {2, graphics::BindingType::UniformBuffer, graphics::ShaderStageFlags::Fragment, false});
+      {2, graphics::BindingType::UniformBuffer, graphics::ShaderStageFlags::Fragment, true});
   m_compositeLayout = device.CreateBindGroupLayout(compositeLayoutInfo);
 
-  graphics::BufferCreateInfo frameUboInfo;
-  frameUboInfo.capacity = sizeof(glm::mat4);
-  frameUboInfo.usage = graphics::BufferUsage::Uniform;
-  frameUboInfo.debugName = "FrameUbo";
-  m_frameUbo = device.CreateBuffer(frameUboInfo);
+  const std::size_t uboAlign = std::max<std::size_t>(1, device.Info().uniformBufferAlignment);
+  const std::size_t framesInFlight = std::max<std::size_t>(1, device.FramesInFlight());
 
-  graphics::BindGroupCreateInfo frameGroupInfo;
-  frameGroupInfo.layout = m_frameLayout.get();
-  frameGroupInfo.debugName = "FrameBindGroup";
-  frameGroupInfo.entries.push_back({0, m_frameUbo.get(), 0, sizeof(glm::mat4), nullptr, nullptr});
-  m_frameGroup = device.CreateBindGroup(frameGroupInfo);
+  {
+    graphics::RingBufferCreateInfo ringInfo;
+    ringInfo.size = framesInFlight * (sizeof(glm::mat4) + uboAlign);
+    ringInfo.debugName = "FrameUboRing";
+    m_frameRing = std::make_unique<graphics::RingBuffer>(device, ringInfo);
 
-  graphics::BufferCreateInfo compositeUboInfo;
-  compositeUboInfo.capacity = sizeof(CompositeParamsGpu);
-  compositeUboInfo.usage = graphics::BufferUsage::Uniform;
-  compositeUboInfo.debugName = "CompositeParamsUbo";
-  m_compositeParamsUbo = device.CreateBuffer(compositeUboInfo);
+    graphics::BindGroupCreateInfo frameGroupInfo;
+    frameGroupInfo.layout = m_frameLayout.get();
+    frameGroupInfo.debugName = "FrameBindGroup";
+    frameGroupInfo.entries.push_back(
+        {0, &m_frameRing->GetBuffer(), 0, sizeof(glm::mat4), nullptr, nullptr});
+    m_frameGroup = device.CreateBindGroup(frameGroupInfo);
+  }
 
-  // clang-format off
-  constexpr float kFullscreenPositions[] = {
-    -1.0f, -1.0f,
-     1.0f, -1.0f,
-     1.0f,  1.0f,
-     1.0f,  1.0f,
-    -1.0f,  1.0f,
-    -1.0f, -1.0f,
-  };
-  // clang-format on
-
-  graphics::BufferCreateInfo fullscreenInfo;
-  fullscreenInfo.capacity = sizeof(kFullscreenPositions);
-  fullscreenInfo.usage = graphics::BufferUsage::Vertex;
-  fullscreenInfo.initData = kFullscreenPositions;
-  fullscreenInfo.debugName = "FullscreenQuadVbo";
-  m_fullscreenVbo = device.CreateBuffer(fullscreenInfo);
-
-  // clang-format off
-  constexpr float kCornerPositions[] = {
-    -0.5f, -0.5f,
-     0.5f, -0.5f,
-     0.5f,  0.5f,
-    -0.5f,  0.5f,
-  };
-  // clang-format on
-  graphics::BufferCreateInfo cornerInfo;
-  cornerInfo.capacity = sizeof(kCornerPositions);
-  cornerInfo.usage = graphics::BufferUsage::Vertex;
-  cornerInfo.initData = kCornerPositions;
-  cornerInfo.debugName = "SpriteCornerVbo";
-  m_spriteCornerVbo = device.CreateBuffer(cornerInfo);
-
-  constexpr std::uint16_t kSpriteIndices[] = {0, 1, 2, 2, 3, 0};
-  graphics::BufferCreateInfo indexInfo;
-  indexInfo.capacity = sizeof(kSpriteIndices);
-  indexInfo.usage = graphics::BufferUsage::Index;
-  indexInfo.initData = kSpriteIndices;
-  indexInfo.debugName = "SpriteIndicesIbo";
-  m_spriteIndexIbo = device.CreateBuffer(indexInfo);
-
-  m_spriteInstanceCapacity = kMaxSpriteInstances * kSpriteInstanceStride;
-  graphics::BufferCreateInfo instanceInfo;
-  instanceInfo.capacity = m_spriteInstanceCapacity;
-  instanceInfo.usage = graphics::BufferUsage::Vertex;
-  instanceInfo.debugName = "SpriteInstancesVbo";
-  m_spriteInstanceVbo = device.CreateBuffer(instanceInfo);
+  {
+    graphics::RingBufferCreateInfo ringInfo;
+    ringInfo.size = framesInFlight * (sizeof(CompositeParamsGpu) + uboAlign);
+    ringInfo.debugName = "CompositeParamRing";
+    m_compositeParamsRing = std::make_unique<graphics::RingBuffer>(device, ringInfo);
+  }
 
   graphics::SamplerCreateInfo samplerInfo;
   samplerInfo.minFilter = graphics::Filter::Linear;
@@ -162,6 +143,10 @@ void Renderer::Init(graphics::Device &device, int width, int height) {
 
   m_defaultTexture = std::make_unique<Texture>();
   m_defaultTexture->CreateSolid(*m_device, 0xFFFFFFFF);
+
+  m_batch = std::make_unique<SpriteBatch>();
+  m_batch->Init(device, *m_textureLayout, m_defaultTexture.get());
+  m_fullscreenQuad.Init(device);
 
   m_lightRenderer.Init(device);
 
@@ -204,9 +189,17 @@ void Renderer::BeginFrame(const math::Camera &camera) {
 
   m_camera = camera;
 
-  if (m_frameUbo) {
-    m_frameUbo->SetData(0, sizeof(glm::mat4), &camera.viewProjection);
+  if (m_frameRing && m_device) {
+    const std::size_t alignment = std::max<std::size_t>(1, m_device->Info().uniformBufferAlignment);
+    auto range = m_frameRing->Acquire(sizeof(glm::mat4), alignment);
+    std::memcpy(range.Span().data(), &camera.viewProjection, sizeof(glm::mat4));
+    m_frameOffset = static_cast<std::uint32_t>(range.Offset());
+  } else {
+    m_frameOffset = 0;
   }
+
+  if (m_batch)
+    m_batch->Begin(camera.viewProjection);
 
   m_drawList.Clear();
   m_pipeline.Reset();
@@ -285,6 +278,15 @@ void Renderer::EndFrame() {
   m_blitOverride = AttachNone;
   m_pipeline.Reset();
   m_frameActive = false;
+
+  if (m_device) {
+    const std::uint64_t frame = m_device->FrameIndex();
+    if (m_frameRing)
+      m_frameRing->OnFrameCompleted(frame);
+    if (m_compositeParamsRing)
+      m_compositeParamsRing->OnFrameCompleted(frame);
+    m_batch->OnFrameCompleted(frame);
+  }
 }
 
 void Renderer::Draw(const glm::vec2 &position, const glm::vec2 &scale, float rotation,
@@ -448,78 +450,31 @@ void Renderer::RenderLights(scene::Scene &scene) {
 }
 
 void Renderer::ExecuteSprite() {
-  if (!m_device || !m_spritePipeline || !m_frameGroup || !m_spriteCornerVbo || !m_spriteIndexIbo ||
-      !m_spriteInstanceVbo)
+  if (!m_device || !m_spritePipeline || !m_frameGroup || !m_batch)
     return;
-
-  auto &cmd = m_device->Cmd();
 
   m_drawList.BuildBatches();
   const auto &groups = m_drawList.Groups();
-  const auto &cmds = m_drawList.Commands();
-
-  m_instanceScratch.resize(cmds.size());
-  for (std::size_t i = 0; i < cmds.size(); ++i) {
-    m_instanceScratch[i] = cmds[i].instance;
-  }
-
-  const std::size_t instanceBytes = m_instanceScratch.size() * sizeof(SpriteInstance);
-
-  if (instanceBytes > m_spriteInstanceCapacity) {
-    std::size_t newCapacity =
-        std::max(m_spriteInstanceCapacity, kMaxSpriteInstances * kSpriteInstanceStride);
-    while (newCapacity < instanceBytes) {
-      newCapacity *= 2;
-    }
-
-    graphics::BufferCreateInfo info;
-    info.capacity = newCapacity;
-    info.usage = graphics::BufferUsage::Vertex;
-    info.debugName = "SpriteInstancesVbo";
-    m_spriteInstanceVbo = m_device->CreateBuffer(info);
-    m_spriteInstanceCapacity = newCapacity;
-  }
-
-  if (instanceBytes > 0) {
-    m_spriteInstanceVbo->SetData(0, instanceBytes, m_instanceScratch.data());
-  }
-
-  cmd.BeginRenderPass(m_sceneRT.Pass());
-  cmd.SetPipeline(*m_spritePipeline);
-  cmd.SetBindGroup(0, *m_frameGroup);
-  cmd.SetVertexBuffer(0, *m_spriteCornerVbo);
-  cmd.SetVertexBuffer(1, *m_spriteInstanceVbo);
-  cmd.SetIndexBuffer(*m_spriteIndexIbo, graphics::IndexFormat::UInt16);
-
-  m_lastDrawCalls = 0;
-  m_lastQuadCount = static_cast<std::uint32_t>(cmds.size());
+  const auto &instances = m_drawList.Instances();
 
   for (const auto &group : groups) {
-    const graphics::Texture *gpuTexture = nullptr;
-    const graphics::Sampler *gpuSampler = nullptr;
-    if (group.texture && group.texture->IsValid()) {
-      gpuTexture = group.texture->GetTexture();
-      gpuSampler = group.texture->GetSampler();
-    } else if (m_defaultTexture && m_defaultTexture->IsValid()) {
-      gpuTexture = m_defaultTexture->GetTexture();
-      gpuSampler = m_defaultTexture->GetSampler();
-    }
-    if (!gpuTexture || !gpuSampler)
+    if (group.start >= instances.size()) {
       continue;
-
-    graphics::BindGroupCreateInfo groupInfo;
-    groupInfo.layout = m_textureLayout.get();
-    groupInfo.debugName = "SpriteTextureBindGroup";
-    groupInfo.entries.push_back({0, nullptr, 0, 0, gpuTexture, gpuSampler});
-
-    auto textureGroup = m_device->CreateBindGroup(groupInfo);
-    cmd.SetBindGroup(1, *textureGroup);
-    cmd.DrawIndexed(6, 0, 0, static_cast<std::uint32_t>(group.count),
-                    static_cast<std::uint32_t>(group.start));
-    ++m_lastDrawCalls;
+    }
+    const std::size_t count = std::min(group.count, instances.size() - group.start);
+    if (count == 0) {
+      continue;
+    }
+    m_batch->DrawInstances(instances.data() + group.start, count, group.texture);
   }
 
+  auto &cmd = m_device->Cmd();
+  cmd.BeginRenderPass(m_sceneRT.Pass());
+  m_batch->Submit(cmd, *m_spritePipeline, *m_frameGroup, m_frameOffset);
   cmd.EndRenderPass();
+
+  m_lastDrawCalls = m_batch->LastDrawCalls();
+  m_lastQuadCount = static_cast<std::size_t>(m_drawList.Size());
 }
 
 void Renderer::ExecuteLight() {
@@ -542,10 +497,7 @@ void Renderer::ExecuteLight() {
 
   auto &cmd = m_device->Cmd();
   cmd.BeginRenderPass(m_lightRT.Pass());
-  cmd.SetPipeline(*m_lightPipeline);
-  cmd.SetBindGroup(0, *group);
-  cmd.SetVertexBuffer(0, *m_fullscreenVbo);
-  cmd.Draw(6);
+  m_fullscreenQuad.Submit(cmd, *m_lightPipeline, *group);
   cmd.EndRenderPass();
 }
 
@@ -569,31 +521,31 @@ void Renderer::ExecuteClearDepth() {
 
 void Renderer::ExecuteFullscreen(int mode, const graphics::Texture *sceneTexture,
                                  const graphics::Texture *lightTexture) {
-  if (!m_device || !m_compositePipeline || !m_defaultPass || !m_compositeParamsUbo ||
-      !m_rtSampler || !sceneTexture || !lightTexture)
+  if (!m_device || !m_compositeLayout || !m_compositePipeline || !m_defaultPass ||
+      !m_compositeParamsRing || !m_rtSampler || !sceneTexture || !lightTexture ||
+      !m_fullscreenQuad.IsValid())
     return;
 
+  auto paramsRange = m_compositeParamsRing->Acquire(sizeof(CompositeParamsGpu), 16);
   CompositeParamsGpu params{};
   params.mode = mode;
-  m_compositeParamsUbo->SetData(0, sizeof(params), &params);
+  std::memcpy(paramsRange.Span().data(), &params, sizeof(params));
 
-  graphics::BindGroupCreateInfo groupInfo;
-  groupInfo.layout = m_compositeLayout.get();
-  groupInfo.debugName = "CompositeBindGroup";
-  groupInfo.entries = {
-      {0, nullptr, 0, 0, sceneTexture, m_rtSampler.get()},
-      {1, nullptr, 0, 0, lightTexture, m_rtSampler.get()},
-      {2, m_compositeParamsUbo.get(), 0, sizeof(CompositeParamsGpu), nullptr, nullptr},
-  };
-  auto group = m_device->CreateBindGroup(groupInfo);
+  graphics::BindGroup *group = GetOrCreateCompositeGroup(sceneTexture, lightTexture);
+  if (!group)
+    return;
 
   auto &cmd = m_device->Cmd();
   cmd.BeginRenderPass(*m_defaultPass);
-  cmd.SetPipeline(*m_compositePipeline);
-  cmd.SetBindGroup(0, *group);
-  cmd.SetVertexBuffer(0, *m_fullscreenVbo);
-  cmd.Draw(6);
+  const std::uint32_t offset = static_cast<std::uint32_t>(paramsRange.Offset());
+  m_fullscreenQuad.Submit(cmd, *m_compositePipeline, *group,
+                          std::span<const std::uint32_t>(&offset, 1));
   cmd.EndRenderPass();
+}
+
+void Renderer::InvalidateCompositeGroups() {
+  m_compositeSceneLightGroup.reset();
+  m_compositeLightSceneGroup.reset();
 }
 
 void Renderer::EnsureRenderTargets() {
@@ -605,6 +557,8 @@ void Renderer::EnsureRenderTargets() {
 
   if (targetsMatch && m_defaultPass)
     return;
+
+  InvalidateCompositeGroups();
 
   m_sceneRT.Create(*m_device, m_width, m_height);
   m_lightRT.Create(*m_device, m_width, m_height);
@@ -795,9 +749,44 @@ void Renderer::SyncReloadGeneration() {
     RefreshShaders();
 }
 
+graphics::BindGroup *Renderer::GetOrCreateCompositeGroup(const graphics::Texture *sceneTexture,
+                                                         const graphics::Texture *lightTexture) {
+  if (!m_device || !m_compositeLayout || !m_rtSampler || !m_compositeParamsRing)
+    return nullptr;
+
+  std::unique_ptr<graphics::BindGroup> *slot = nullptr;
+  if (sceneTexture == m_sceneRT.Color() && lightTexture == m_lightRT.Color()) {
+    slot = &m_compositeSceneLightGroup;
+  } else if (sceneTexture == m_lightRT.Color() && m_lightRT.Color()) {
+    slot = &m_compositeLightSceneGroup;
+  } else {
+    Logger::Warn("[Render/Renderer] unexpected composite texture pair");
+    return nullptr;
+  }
+
+  if (*slot) {
+    return slot->get();
+  }
+
+  graphics::BindGroupCreateInfo groupInfo;
+  groupInfo.layout = m_compositeLayout.get();
+  groupInfo.debugName = "CompositeBindGroup";
+  groupInfo.entries = {
+      {0, nullptr, 0, 0, sceneTexture, m_rtSampler.get()},
+      {1, nullptr, 0, 0, lightTexture, m_rtSampler.get()},
+      {2, &m_compositeParamsRing->GetBuffer(), 0, sizeof(CompositeParamsGpu), nullptr, nullptr},
+  };
+  *slot = m_device->CreateBindGroup(groupInfo);
+  return slot->get();
+}
+
 void Renderer::RefreshShaders() {
   if (!m_assets)
     return;
+
+  if (m_batch)
+    m_batch->InvalidateTextureGroups();
+  InvalidateCompositeGroups();
 
   m_spritePipeline.reset();
   m_lightPipeline.reset();

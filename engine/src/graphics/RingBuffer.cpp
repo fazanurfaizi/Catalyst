@@ -20,8 +20,7 @@ namespace {
 
 constexpr std::uint64_t kNoFrame = std::numeric_limits<std::uint64_t>::max();
 
-[[nodiscard]] bool AlignUp(std::size_t value, std::size_t alignment,
-                           std::size_t &out) noexcept {
+[[nodiscard]] bool AlignUp(std::size_t value, std::size_t alignment, std::size_t &out) noexcept {
   if (alignment <= 1) {
     out = value;
     return true;
@@ -51,17 +50,14 @@ public:
     std::size_t cursor{0};
   };
 
-  Impl(Device &device, const RingBufferCreateInfo &createInfo)
-      : m_device{device} {
+  Impl(Device &device, const RingBufferCreateInfo &createInfo) : m_device{device} {
     const std::size_t requestedSize = createInfo.size;
     if (requestedSize == 0) {
-      Logger::Error(
-          "[graphics/RingBuffer] cannot create a ring with buffer size 0");
+      Logger::Error("[graphics/RingBuffer] cannot create a ring with buffer size 0");
       std::abort();
     }
 
-    m_alignment =
-        std::max<std::size_t>(1, device.Info().uniformBufferAlignment);
+    m_alignment = std::max<std::size_t>(1, device.Info().uniformBufferAlignment);
 
     BufferCreateInfo bufferInfo;
     bufferInfo.capacity = requestedSize;
@@ -94,17 +90,14 @@ public:
       m_slots[index].cursor = index * m_slotSize;
     }
 
-    Logger::Info(
-        "[graphics/RingBuffer] capacity=%zu framesInFlight=%u slotSize=%zu "
-        "alignment=%zu",
-        capacity, m_framesInFlight, m_slotSize, m_alignment);
+    Logger::Info("[graphics/RingBuffer] capacity=%zu framesInFlight=%u slotSize=%zu "
+                 "alignment=%zu",
+                 capacity, m_framesInFlight, m_slotSize, m_alignment);
   }
 
-  [[nodiscard]] RingBufferRange Acquire(std::size_t size,
-                                        std::size_t alignment) {
+  [[nodiscard]] RingBufferRange Acquire(std::size_t size, std::size_t alignment) {
     const std::uint64_t frame = m_device.FrameIndex();
-    const std::size_t slotIndex =
-        static_cast<std::size_t>(frame % m_framesInFlight);
+    const std::size_t slotIndex = static_cast<std::size_t>(frame % m_framesInFlight);
     Slot &slot = m_slots[slotIndex];
 
     // Fist Acquire in this frame for this slot: reclaim the region. With
@@ -118,18 +111,24 @@ public:
     const std::size_t slotStart = slotIndex * m_slotSize;
     const std::size_t slotEnd = slotStart + m_slotSize;
 
-    const std::size_t requestedAlignment =
-        alignment == 0 ? m_alignment : alignment;
-    const std::size_t effectiveAlignment =
-        std::max(requestedAlignment, m_alignment);
+    const std::size_t requestedAlignment = alignment == 0 ? m_alignment : alignment;
+    const std::size_t effectiveAlignment = std::max(requestedAlignment, m_alignment);
 
     std::size_t offset = 0;
-    if (!AlignUp(slot.cursor, effectiveAlignment, offset) || offset > slotEnd) {
-      Logger::Error(
-          "[graphics/RingBuffer] offset overflow in frame %llu slot %zu "
-          "(cursor=%zu alignment=%zu slotEnd=%zu)",
-          static_cast<unsigned long long>(frame), slotIndex, slot.cursor,
-          effectiveAlignment, slotEnd);
+    if (!AlignUp(slot.cursor, effectiveAlignment, offset)) {
+      Logger::Error("[graphics/RingBuffer] alignment overflow in frame %llu slot %zu "
+                    "(cursor=%zu alignment=%zu)",
+                    static_cast<unsigned long long>(frame), slotIndex, slot.cursor,
+                    effectiveAlignment);
+      std::abort();
+    }
+
+    if (offset > slotEnd || size > slotEnd - offset) {
+      Logger::Error("[graphics/RingBuffer] allocation of %zu bytes at offset %zu "
+                    "exceeds slot end %zu in frame %llu slot %zu "
+                    "(cursor=%zu alignment=%zu)",
+                    size, offset, slotEnd, static_cast<unsigned long long>(frame), slotIndex,
+                    slot.cursor, effectiveAlignment);
       std::abort();
     }
 
@@ -137,10 +136,9 @@ public:
 
     std::span<std::byte> mapped = m_buffer->Map();
     if (mapped.size() < slot.cursor) {
-      Logger::Error(
-          "[graphics/RingBuffer] mapped span (%zu bytes) is smaller than range "
-          "[%zu, %zu]",
-          mapped.size(), offset, slot.cursor);
+      Logger::Error("[graphics/RingBuffer] mapped span (%zu bytes) is smaller than range "
+                    "[%zu, %zu]",
+                    mapped.size(), offset, slot.cursor);
       std::abort();
     }
 
@@ -148,8 +146,7 @@ public:
   }
 
   void OnFrameCompleted(std::uint64_t frameIndex) {
-    const std::size_t slotIndex =
-        static_cast<std::size_t>(frameIndex % m_framesInFlight);
+    const std::size_t slotIndex = static_cast<std::size_t>(frameIndex % m_framesInFlight);
     Slot &slot = m_slots[slotIndex];
     if (slot.frameIndex != frameIndex) {
       return;
@@ -178,9 +175,7 @@ RingBufferRange RingBuffer::Acquire(std::size_t size, std::size_t alignment) {
 
 Buffer &RingBuffer::GetBuffer() { return *m_impl->m_buffer; }
 
-std::size_t RingBuffer::Capacity() const {
-  return m_impl->m_buffer->Capacity();
-}
+std::size_t RingBuffer::Capacity() const { return m_impl->m_buffer->Capacity(); }
 
 void RingBuffer::OnFrameCompleted(std::uint64_t frameIndex) {
   m_impl->OnFrameCompleted(frameIndex);
