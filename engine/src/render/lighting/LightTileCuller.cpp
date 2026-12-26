@@ -1,4 +1,5 @@
 #include "engine/render/lighting/LightTileCuller.hpp"
+
 #include "engine/render/lighting/LightBuffer.hpp"
 
 #include <algorithm>
@@ -6,8 +7,7 @@
 
 namespace engine::render {
 
-float LightTileCuller::EffectiveRadius(const glm::vec4 &atten,
-                                       float threshold) {
+float LightTileCuller::EffectiveRadius(const glm::vec4 &atten, float threshold) {
   // atten = (constant, linear, quadratic, unused)
   const float c = atten.x;
   const float l = atten.y;
@@ -24,9 +24,8 @@ float LightTileCuller::EffectiveRadius(const glm::vec4 &atten,
   return (-b + std::sqrt(disc)) / (2.0f * a);
 }
 
-void LightTileCuller::SetTileGrid(std::uint32_t tilesX, std::uint32_t tilesY,
-                                  float tileWorldW, float tileWorldH,
-                                  const glm::vec2 &worldOrigin) {
+void LightTileCuller::SetTileGrid(std::uint32_t tilesX, std::uint32_t tilesY, float tileWorldW,
+                                  float tileWorldH, const glm::vec2 &worldOrigin) {
   m_tilesX = std::max(1u, tilesX);
   m_tilesY = std::max(1u, tilesY);
   m_tileW = tileWorldW > 0 ? tileWorldW : 1.0f;
@@ -46,16 +45,12 @@ void LightTileCuller::Build(const PointLightGpu *lights, int count) {
       continue;
     const float px = L.position.x;
     const float py = L.position.y;
-    const int x0 = std::max(
-        0, static_cast<int>(std::floor((px - R - m_origin.x) / m_tileW)));
-    const int x1 =
-        std::min(static_cast<int>(m_tilesX) - 1,
-                 static_cast<int>(std::floor((px + R - m_origin.x) / m_tileW)));
-    const int y0 = std::max(
-        0, static_cast<int>(std::floor((py - R - m_origin.y) / m_tileH)));
-    const int y1 =
-        std::min(static_cast<int>(m_tilesY) - 1,
-                 static_cast<int>(std::floor((py + R - m_origin.y) / m_tileH)));
+    const int x0 = std::max(0, static_cast<int>(std::floor((px - R - m_origin.x) / m_tileW)));
+    const int x1 = std::min(static_cast<int>(m_tilesX) - 1,
+                            static_cast<int>(std::floor((px + R - m_origin.x) / m_tileW)));
+    const int y0 = std::max(0, static_cast<int>(std::floor((py - R - m_origin.y) / m_tileH)));
+    const int y1 = std::min(static_cast<int>(m_tilesY) - 1,
+                            static_cast<int>(std::floor((py + R - m_origin.y) / m_tileH)));
     for (int y = y0; y <= y1; ++y) {
       for (int x = x0; x <= x1; ++x) {
         ++m_offsets[y * m_tilesX + x + 1];
@@ -79,17 +74,13 @@ void LightTileCuller::Build(const PointLightGpu *lights, int count) {
     const float px = L.position.x;
     const float py = L.position.y;
 
-    const int x0 = std::max(
-        0, static_cast<int>(std::floor((px - R - m_origin.x) / m_tileW)));
-    const int x1 =
-        std::min(static_cast<int>(m_tilesX) - 1,
-                 static_cast<int>(std::floor((px + R - m_origin.x) / m_tileW)));
+    const int x0 = std::max(0, static_cast<int>(std::floor((px - R - m_origin.x) / m_tileW)));
+    const int x1 = std::min(static_cast<int>(m_tilesX) - 1,
+                            static_cast<int>(std::floor((px + R - m_origin.x) / m_tileW)));
 
-    const int y0 = std::max(
-        0, static_cast<int>(std::floor((py - R - m_origin.y) / m_tileH)));
-    const int y1 =
-        std::min(static_cast<int>(m_tilesY) - 1,
-                 static_cast<int>(std::floor((py + R - m_origin.y) / m_tileH)));
+    const int y0 = std::max(0, static_cast<int>(std::floor((py - R - m_origin.y) / m_tileH)));
+    const int y1 = std::min(static_cast<int>(m_tilesY) - 1,
+                            static_cast<int>(std::floor((py + R - m_origin.y) / m_tileH)));
 
     for (int y = y0; y <= y1; ++y) {
       for (int x = x0; x <= x1; ++x) {

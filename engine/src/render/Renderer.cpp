@@ -286,6 +286,7 @@ void Renderer::EndFrame() {
     if (m_compositeParamsRing)
       m_compositeParamsRing->OnFrameCompleted(frame);
     m_batch->OnFrameCompleted(frame);
+    m_lightRenderer.OnFrameCompleted(frame);
   }
 }
 
@@ -497,7 +498,7 @@ void Renderer::ExecuteLight() {
 
   auto &cmd = m_device->Cmd();
   cmd.BeginRenderPass(m_lightRT.Pass());
-  m_fullscreenQuad.Submit(cmd, *m_lightPipeline, *group);
+  m_fullscreenQuad.Submit(cmd, *m_lightPipeline, *group, m_lightRenderer.DynamicOffsets());
   cmd.EndRenderPass();
 }
 

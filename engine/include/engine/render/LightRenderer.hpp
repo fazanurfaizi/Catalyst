@@ -3,14 +3,17 @@
 #include "engine/math/Color.hpp"
 #include "engine/render/lighting/LightBuffer.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 
 namespace engine::graphics {
 class Device;
-class Buffer;
 class BindGroup;
 class BindGroupLayout;
+class RingBuffer;
 } // namespace engine::graphics
 
 namespace engine::render {
@@ -23,6 +26,7 @@ public:
   static constexpr std::uint32_t kTileOffsetBinding = 3;
   static constexpr std::uint32_t kTileIndexBinding = 4;
   static constexpr std::uint32_t kParamsBinding = 5;
+  static constexpr std::size_t kBindingCount = 6;
 
   LightRenderer();
   ~LightRenderer();
@@ -41,28 +45,30 @@ public:
                     std::uint32_t tileCountY, const glm::vec2 &tileWorldSize,
                     const glm::vec2 &worldOrigin);
 
+  void OnFrameCompleted(std::uint64_t frameIndex);
+
+  [[nodiscard]] std::span<const std::uint32_t> DynamicOffsets() const { return m_dynamicOffsets; }
+
   [[nodiscard]] graphics::BindGroupLayout *Layout() const { return m_layout.get(); }
   [[nodiscard]] graphics::BindGroup *Group() const { return m_group.get(); }
 
 private:
-  void RebuildGroup();
-  bool EnsureStorageBuffer(std::unique_ptr<graphics::Buffer> &buffer, std::size_t &capacity,
-                           std::size_t needed, const char *debugName);
+  void Release();
+  bool AcquireRange(std::uint32_t binding, std::size_t size, std::span<std::byte> &outBytes);
 
   graphics::Device *m_device = nullptr;
 
   std::unique_ptr<graphics::BindGroupLayout> m_layout;
   std::unique_ptr<graphics::BindGroup> m_group;
+  std::unique_ptr<graphics::RingBuffer> m_ring;
 
-  std::unique_ptr<graphics::Buffer> m_pointUbo;
-  std::unique_ptr<graphics::Buffer> m_directionalUbo;
-  std::unique_ptr<graphics::Buffer> m_spotUbo;
-  std::unique_ptr<graphics::Buffer> m_paramsUbo;
-  std::unique_ptr<graphics::Buffer> m_tileOffsetSsbo;
-  std::unique_ptr<graphics::Buffer> m_tileIndexSsbo;
+  std::size_t m_alignment = 1;
+  std::size_t m_tileOffsetBytes = 0;
+  std::size_t m_tileIndexBytes = 0;
+  std::size_t m_maxTileOffsetCount = 0;
+  std::size_t m_maxTileIndexCount = 0;
 
-  std::size_t m_tileOffsetCap = 0;
-  std::size_t m_tileIndexCap = 0;
+  std::array<std::uint32_t, kBindingCount> m_dynamicOffsets;
 };
 
 } // namespace engine::render

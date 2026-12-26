@@ -6,12 +6,19 @@
 #include "engine/graphics/Device.hpp"
 
 #include "engine/graphics/Enums.hpp"
+#include "engine/graphics/RingBuffer.hpp"
+#include "engine/graphics/RingBufferRange.hpp"
 #include "engine/render/lighting/LightBuffer.hpp"
+#include "engine/render/lighting/LightTileCuller.hpp"
+#include "engine/utils/Logger.hpp"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <memory>
+#include <span>
 
 namespace engine::render {
 
@@ -27,96 +34,194 @@ struct alignas(16) LightParamsGpu {
 };
 static_assert(sizeof(LightParamsGpu) == 144, "LightParamsGpu must match std 149 LightParams block");
 
-std::unique_ptr<graphics::Buffer> CreateUniformBuffer(graphics::Device &device,
-                                                      std::size_t capacity, const char *debugName) {
-  graphics::BufferCreateInfo info;
-  info.capacity = capacity;
-  info.usage = graphics::BufferUsage::Uniform;
-  info.debugName = debugName;
-  return device.CreateBuffer(info);
+constexpr std::size_t kPointBytes =
+    sizeof(PointLightGpu) * static_cast<std::size_t>(LightBuffer::kMaxPoint);
+
+constexpr std::size_t kDirectionalBytes =
+    sizeof(DirectionalLightGpu) * static_cast<std::size_t>(LightBuffer::kMaxDirectional);
+
+constexpr std::size_t kSpotBytes =
+    sizeof(SpotLightGpu) * static_cast<std::size_t>(LightBuffer::kMaxSpot);
+
+constexpr std::size_t kParamsBytes = sizeof(LightParamsGpu);
+
+[[nodiscard]] std::size_t AlignUp(std::size_t value, std::size_t alignment) {
+  if (alignment <= 1) {
+    return value;
+  }
+  return ((value + alignment - 1) / alignment) * alignment;
 }
 
 } // namespace
 
 LightRenderer::LightRenderer() = default;
 
-LightRenderer::~LightRenderer() = default;
+LightRenderer::~LightRenderer() { Release(); }
 
 void LightRenderer::Init(graphics::Device &device) {
+  Release();
   m_device = &device;
 
-  m_pointUbo =
-      CreateUniformBuffer(device, sizeof(PointLightGpu) * LightBuffer::kMaxPoint, "LightPoints");
-  m_directionalUbo = CreateUniformBuffer(
-      device, sizeof(DirectionalLightGpu) * LightBuffer::kMaxDirectional, "LightDirectional");
-  m_spotUbo =
-      CreateUniformBuffer(device, sizeof(SpotLightGpu) * LightBuffer::kMaxSpot, "LightSpots");
-  m_paramsUbo = CreateUniformBuffer(device, sizeof(LightParamsGpu), "LightParams");
+  const std::size_t alignment = std::max<std::size_t>(1, device.Info().uniformBufferAlignment);
+  const std::size_t framesInFlight = std::max<std::size_t>(1, device.FramesInFlight());
+  m_alignment = alignment;
 
-  EnsureStorageBuffer(m_tileOffsetSsbo, m_tileOffsetCap, sizeof(std::uint32_t), "LightTileOffsets");
-  EnsureStorageBuffer(m_tileIndexSsbo, m_tileIndexCap, sizeof(std::uint32_t), "LightTileIndices");
+  const std::uint32_t maxTextureSize = std::max<std::uint32_t>(1, device.Info().maxTextureSize);
+  const std::uint32_t maxTilesX =
+      std::max<std::uint32_t>(1, maxTextureSize / LightTileCuller::kTileSizePx);
+  const std::uint32_t maxTilesY =
+      std::max<std::uint32_t>(1, maxTextureSize / LightTileCuller::kTileSizePx);
+
+  const std::uint64_t maxTileCount =
+      static_cast<std::uint64_t>(maxTilesX) * static_cast<std::uint64_t>(maxTilesY);
+  if (maxTileCount > (std::numeric_limits<std::size_t>::max() / sizeof(std::uint32_t)) - 1u) {
+    Logger::Error("[LightRenderer] tile grid overflow for max texture size %u", maxTextureSize);
+    Release();
+    return;
+  }
+
+  m_maxTileOffsetCount = static_cast<std::size_t>(maxTileCount) + 1u;
+
+  const std::uint64_t maxIndexCount64 =
+      maxTileCount * static_cast<std::uint64_t>(LightBuffer::kMaxPoint);
+  if (maxIndexCount64 > std::numeric_limits<std::size_t>::max() / sizeof(std::uint32_t)) {
+    Logger::Error("[LightRenderer] tile index worst case overflow for max texture size %u",
+                  maxTextureSize);
+    Release();
+    return;
+  }
+  m_maxTileIndexCount = static_cast<std::size_t>(maxIndexCount64);
+
+  m_tileOffsetBytes = m_maxTileOffsetCount * sizeof(std::uint32_t);
+  m_tileIndexBytes = m_maxTileIndexCount * sizeof(std::uint32_t);
+
+  const std::size_t perFrameBytes =
+      AlignUp(kPointBytes, alignment) + AlignUp(kDirectionalBytes, alignment) +
+      AlignUp(kSpotBytes, alignment) + AlignUp(m_tileOffsetBytes, alignment) +
+      AlignUp(m_tileIndexBytes, alignment) + AlignUp(kParamsBytes, alignment);
+
+  graphics::RingBufferCreateInfo ringInfo;
+  ringInfo.size = framesInFlight * (perFrameBytes + alignment);
+  ringInfo.debugName = "LightRing";
+
+  m_ring = std::make_unique<graphics::RingBuffer>(device, ringInfo);
+  if (!m_ring) {
+    Logger::Error("[Render/LightRenderer] failed to create light ring buffer");
+    Release();
+    return;
+  }
 
   graphics::BindGroupLayoutCreateInfo layoutInfo;
   layoutInfo.debugName = "LightLayout";
   layoutInfo.bindings = {
       {kPointBinding, graphics::BindingType::UniformBuffer, graphics::ShaderStageFlags::Fragment,
-       false},
+       true},
       {kDirectionalBinding, graphics::BindingType::UniformBuffer,
-       graphics::ShaderStageFlags::Fragment, false},
+       graphics::ShaderStageFlags::Fragment, true},
       {kSpotBinding, graphics::BindingType::UniformBuffer, graphics::ShaderStageFlags::Fragment,
-       false},
+       true},
       {kTileOffsetBinding, graphics::BindingType::StorageBuffer,
-       graphics::ShaderStageFlags::Fragment, false},
+       graphics::ShaderStageFlags::Fragment, true},
       {kTileIndexBinding, graphics::BindingType::StorageBuffer,
-       graphics::ShaderStageFlags::Fragment, false},
+       graphics::ShaderStageFlags::Fragment, true},
       {kParamsBinding, graphics::BindingType::UniformBuffer, graphics::ShaderStageFlags::Fragment,
-       false},
+       true},
   };
-  m_layout = device.CreateBindGroupLayout(layoutInfo);
-  RebuildGroup();
+
+  m_layout = m_device->CreateBindGroupLayout(layoutInfo);
+  if (!m_layout) {
+    Logger::Error("[Render/LightRenderer] failed to create bind group layout");
+    Release();
+    return;
+  }
+
+  graphics::BindGroupCreateInfo groupInfo;
+  groupInfo.layout = m_layout.get();
+  groupInfo.debugName = "LightBindGroup";
+  groupInfo.entries = {
+      {kPointBinding, &m_ring->GetBuffer(), 0, kPointBytes, nullptr, nullptr},
+      {kDirectionalBinding, &m_ring->GetBuffer(), 0, kDirectionalBytes, nullptr, nullptr},
+      {kSpotBinding, &m_ring->GetBuffer(), 0, kSpotBytes, nullptr, nullptr},
+      {kTileOffsetBinding, &m_ring->GetBuffer(), 0, m_tileOffsetBytes, nullptr, nullptr},
+      {kTileIndexBinding, &m_ring->GetBuffer(), 0, m_tileIndexBytes, nullptr, nullptr},
+      {kParamsBinding, &m_ring->GetBuffer(), 0, kParamsBytes, nullptr, nullptr},
+  };
+
+  m_group = device.CreateBindGroup(groupInfo);
+  if (!m_group) {
+    Logger::Error("[Render/LightRenderer] failed to create bind group");
+    Release();
+    return;
+  }
+
+  Logger::Info("[LightRenderer] light ring: %zu bytes/frame, %zu frames in flight, "
+               "tile grid worst case %ux%u (offsets=%zu, indices=%zu)",
+               perFrameBytes, framesInFlight, maxTilesX, maxTilesY, m_maxTileOffsetCount,
+               m_maxTileIndexCount);
 }
 
 void LightRenderer::Upload(const LightBuffer &buf) {
-  if (!m_device)
+  if (m_device == nullptr || m_ring == nullptr) {
     return;
+  }
 
-  if (buf.pointCount > 0) {
-    m_pointUbo->SetData(0, sizeof(PointLightGpu) * static_cast<std::size_t>(buf.pointCount),
-                        buf.points);
+  std::span<std::byte> pointBytes;
+  std::span<std::byte> directionalBytes;
+  std::span<std::byte> spotBytes;
+  if (!AcquireRange(kPointBinding, kPointBytes, pointBytes) ||
+      !AcquireRange(kDirectionalBinding, kDirectionalBytes, directionalBytes) ||
+      !AcquireRange(kSpotBinding, kSpotBytes, spotBytes)) {
+    return;
   }
-  if (buf.directionalCount > 0) {
-    m_directionalUbo->SetData(
-        0, sizeof(DirectionalLightGpu) * static_cast<std::size_t>(buf.directionalCount),
-        buf.directional);
+
+  std::memset(pointBytes.data(), 0, pointBytes.size());
+  std::memset(directionalBytes.data(), 0, directionalBytes.size());
+  std::memset(spotBytes.data(), 0, spotBytes.size());
+
+  const int pointCount = std::clamp(buf.pointCount, 0, LightBuffer::kMaxPoint);
+  if (pointCount > 0) {
+    std::memcpy(pointBytes.data(), buf.points,
+                sizeof(PointLightGpu) * static_cast<std::size_t>(pointCount));
   }
-  if (buf.spotCount > 0) {
-    m_spotUbo->SetData(0, sizeof(SpotLightGpu) * static_cast<std::size_t>(buf.spotCount),
-                       buf.spots);
+
+  const int directionalCount = std::clamp(buf.directionalCount, 0, LightBuffer::kMaxDirectional);
+  if (directionalCount > 0) {
+    std::memcpy(directionalBytes.data(), buf.directional,
+                sizeof(DirectionalLightGpu) * static_cast<std::size_t>(directionalCount));
+  }
+
+  const int spotCount = std::clamp(buf.spotCount, 0, LightBuffer::kMaxSpot);
+  if (spotCount > 0) {
+    std::memcpy(spotBytes.data(), buf.spots,
+                sizeof(SpotLightGpu) * static_cast<std::size_t>(spotCount));
   }
 }
 
 void LightRenderer::UploadTileGrid(const std::uint32_t *offsets, std::size_t offsetCount,
                                    const std::uint32_t *indices, std::size_t indexCount) {
-  if (!m_device)
+  if (m_device == nullptr || m_ring == nullptr) {
     return;
-
-  const std::size_t offsetBytes = std::max<std::size_t>(1, offsetCount) * sizeof(std::uint32_t);
-  const std::size_t indexBytes = std::max<std::size_t>(1, indexCount) * sizeof(std::uint32_t);
-
-  const bool offsetChanged =
-      EnsureStorageBuffer(m_tileOffsetSsbo, m_tileOffsetCap, offsetBytes, "LightTileOffsets");
-  const bool indexChanged =
-      EnsureStorageBuffer(m_tileIndexSsbo, m_tileIndexCap, indexBytes, "LightTileIndices");
-
-  if (offsetChanged || indexChanged)
-    RebuildGroup();
-
-  if (offsetCount > 0 && offsets != nullptr) {
-    m_tileOffsetSsbo->SetData(0, offsetCount * sizeof(std::uint32_t), offsets);
   }
 
+  if (offsetCount > m_maxTileOffsetCount || indexCount > m_maxTileIndexCount) {
+    Logger::Error("[Renderer/LightRenderer] tile grid exceeds preallocated worst case: "
+                  "offset %zu > %zu or indices %zu > %zu",
+                  offsetCount, m_maxTileOffsetCount, indexCount, m_maxTileIndexCount);
+    return;
+  }
+
+  std::span<std::byte> offsetBytes;
+  std::span<std::byte> indexBytes;
+  if (!AcquireRange(kTileOffsetBinding, m_tileOffsetBytes, offsetBytes) ||
+      !AcquireRange(kTileIndexBinding, m_tileIndexBytes, indexBytes)) {
+    return;
+  }
+
+  if (offsetCount > 0 && offsets != nullptr) {
+    std::memcpy(offsetBytes.data(), offsets, offsetCount * sizeof(std::uint32_t));
+  }
   if (indexCount > 0 && indices != nullptr) {
-    m_tileIndexSsbo->SetData(0, indexCount * sizeof(std::uint32_t), indices);
+    std::memcpy(indexBytes.data(), indices, indexCount * sizeof(std::uint32_t));
   }
 }
 
@@ -124,57 +229,65 @@ void LightRenderer::UploadParams(const glm::mat4 &inViewProjection, const math::
                                  int pointCount, int directionalCount, int spotCount,
                                  std::uint32_t tileCountX, std::uint32_t tileCountY,
                                  const glm::vec2 &tileWorldSize, const glm::vec2 &worldOrigin) {
-  if (!m_device)
+  if (m_device == nullptr || m_ring == nullptr) {
     return;
+  }
 
   LightParamsGpu params{};
   params.inViewProjection = inViewProjection;
   params.ambientColor = ambientColor.withAlpha(0.0f).toVec4();
   params.lightCounts = {pointCount, directionalCount, spotCount, 0};
-  params.tileCounts = {tileCountX, tileCountY, 0u, 0u};
+  params.tileCounts = {static_cast<int>(tileCountX), static_cast<int>(tileCountY), 0, 0};
   params.tileWorldSize = {tileWorldSize.x, tileWorldSize.y, 0.0f, 0.0f};
   params.worldOrigin = {worldOrigin.x, worldOrigin.y, 0.0f, 0.0f};
-  m_paramsUbo->SetData(0, sizeof(params), &params);
-}
 
-void LightRenderer::RebuildGroup() {
-  if (!m_device || !m_layout)
+  std::span<std::byte> paramsBytes;
+  if (!AcquireRange(kParamsBinding, kParamsBytes, paramsBytes)) {
     return;
-
-  graphics::BindGroupCreateInfo info;
-  info.layout = m_layout.get();
-  info.debugName = "LightBindGroup";
-  info.entries = {
-      {kPointBinding, m_pointUbo.get(), 0, m_pointUbo->Capacity(), nullptr, nullptr},
-      {kDirectionalBinding, m_directionalUbo.get(), 0, m_directionalUbo->Capacity(), nullptr,
-       nullptr},
-      {kSpotBinding, m_spotUbo.get(), 0, m_spotUbo->Capacity(), nullptr, nullptr},
-      {kTileOffsetBinding, m_tileOffsetSsbo.get(), 0, m_tileOffsetSsbo->Capacity(), nullptr,
-       nullptr},
-      {kTileIndexBinding, m_tileIndexSsbo.get(), 0, m_tileIndexSsbo->Capacity(), nullptr, nullptr},
-      {kParamsBinding, m_paramsUbo.get(), 0, m_paramsUbo->Capacity(), nullptr, nullptr},
-  };
-  m_group = m_device->CreateBindGroup(info);
+  }
+  static_assert(sizeof(params) == kParamsBytes);
+  std::memcpy(paramsBytes.data(), &params, sizeof(params));
 }
 
-bool LightRenderer::EnsureStorageBuffer(std::unique_ptr<graphics::Buffer> &buffer,
-                                        std::size_t &capacity, std::size_t needed,
-                                        const char *debugName) {
-  if (buffer != nullptr && needed <= capacity)
-    return false;
+void LightRenderer::OnFrameCompleted(std::uint64_t frameIndex) {
+  if (m_ring) {
+    m_ring->OnFrameCompleted(frameIndex);
+  }
+}
 
-  std::size_t newCapacity = (capacity == 0) ? std::max<std::size_t>(needed, 1) : capacity;
-  while (newCapacity < needed) {
-    newCapacity *= 2;
+void LightRenderer::Release() {
+  m_ring.reset();
+  m_layout.reset();
+  m_group.reset();
+  m_device = nullptr;
+  m_alignment = 1;
+  m_tileOffsetBytes = 0;
+  m_tileIndexBytes = 0;
+  m_maxTileOffsetCount = 0;
+  m_maxTileIndexCount = 0;
+  m_dynamicOffsets.fill(0);
+}
+
+bool LightRenderer::AcquireRange(std::uint32_t binding, std::size_t size,
+                                 std::span<std::byte> &outBytes) {
+  if (m_ring == nullptr || binding >= m_dynamicOffsets.size()) {
+    return false;
   }
 
-  graphics::BufferCreateInfo info;
-  info.capacity = newCapacity;
-  info.usage = graphics::BufferUsage::Storage;
-  info.debugName = debugName;
+  graphics::RingBufferRange range = m_ring->Acquire(size, m_alignment);
+  outBytes = range.Span();
+  if (outBytes.size() < size) {
+    Logger::Error("[Renderer/LightRenderer] ring range for binding %u too small: got %zu, need %zu",
+                  binding, outBytes.size(), size);
+  }
+  if (range.Offset() > std::numeric_limits<std::uint32_t>::max()) {
+    Logger::Error("[Render/LightRenderer] ring offset %zu exceeds uint32 for binding %u",
+                  range.Offset(), binding);
+    return false;
+  }
 
-  buffer = m_device->CreateBuffer(info);
-  capacity = newCapacity;
+  m_dynamicOffsets[binding] = static_cast<std::uint32_t>(range.Offset());
+
   return true;
 }
 
