@@ -4,6 +4,7 @@
 #include "engine/math/Camera.hpp"
 #include "engine/math/Color.hpp"
 #include "engine/render/LightRenderer.hpp"
+#include "engine/render/TextRenderer.hpp"
 #include "engine/render/lighting/LightBuffer.hpp"
 #include "engine/render/lighting/LightTileCuller.hpp"
 #include "engine/render/pipeline/FullscreenQuad.hpp"
@@ -70,6 +71,11 @@ public:
 
   const Texture *GetTexture(const resources::TextureAsset &asset);
 
+  void DrawText(const resources::FontAsset &font, const std::string &text,
+                const glm::vec2 &position, float scale, const math::Color &color,
+                const glm::mat4 &projection, float maxWidth = 0.0f,
+                TextAlignment alignment = TextAlignment::Left);
+
   [[nodiscard]] bool BeginStage(RenderStage s) { return m_pipeline.BeginStage(s); }
   void EndStage(RenderStage s) { m_pipeline.EndStage(s); }
   void BlitSource(Attachment src) { m_blitOverride = src; }
@@ -92,6 +98,7 @@ private:
   void ExecuteComposite();
   void ExecuteBlit(Attachment src);
   void ExecuteClearDepth();
+  void ExecuteTextOverlay();
   void ExecuteFullscreen(int mode, const graphics::Texture *sceneTexture,
                          const graphics::Texture *lightTexture);
 
@@ -116,9 +123,11 @@ private:
   std::unique_ptr<graphics::Pipeline> m_spritePipeline;
   std::unique_ptr<graphics::Pipeline> m_lightPipeline;
   std::unique_ptr<graphics::Pipeline> m_compositePipeline;
+  std::unique_ptr<graphics::Pipeline> m_textPipeline;
 
   std::unique_ptr<graphics::Sampler> m_rtSampler;
   std::unique_ptr<graphics::RenderPass> m_defaultPass;
+  std::unique_ptr<graphics::RenderPass> m_overlayPass;
   std::unique_ptr<Texture> m_defaultTexture;
 
   std::uint32_t m_frameOffset = 0;
@@ -131,11 +140,13 @@ private:
   std::shared_ptr<resources::ShaderAsset> m_spriteShader;
   std::shared_ptr<resources::ShaderAsset> m_lightShader;
   std::shared_ptr<resources::ShaderAsset> m_compositeShader;
+  std::shared_ptr<resources::ShaderAsset> m_textShader;
 
   asset::IAssetManager *m_assets = nullptr;
   std::uint64_t m_shaderGeneration = 0;
 
   std::unique_ptr<SpriteBatch> m_batch;
+  std::unique_ptr<TextRenderer> m_textRenderer;
   SpriteDrawList m_drawList;
   RenderPipeline m_pipeline;
 
@@ -145,7 +156,6 @@ private:
   std::unique_ptr<graphics::BindGroup> m_compositeSceneLightGroup;
   std::unique_ptr<graphics::BindGroup> m_compositeLightSceneGroup;
 
-  // NOTE: WIP
   FullscreenQuad m_fullscreenQuad;
 
   LightRenderer m_lightRenderer;

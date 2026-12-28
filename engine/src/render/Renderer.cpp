@@ -12,12 +12,14 @@
 #include "engine/graphics/Device.hpp"
 #include "engine/graphics/Enums.hpp"
 #include "engine/graphics/Pipeline.hpp"
+#include "engine/graphics/PipelineState.hpp"
 #include "engine/graphics/RenderPass.hpp"
 #include "engine/graphics/RingBuffer.hpp"
 #include "engine/graphics/Sampler.hpp"
 #include "engine/graphics/ShaderStages.hpp"
 #include "engine/math/Color.hpp"
 #include "engine/math/Rect.hpp"
+#include "engine/render/TextRenderer.hpp"
 #include "engine/render/sprite/SpriteBatch.hpp"
 #include "engine/render/sprite/SpriteDrawList.hpp"
 #include "engine/render/texture/Texture.hpp"
@@ -54,6 +56,10 @@ constexpr std::size_t kSpriteInstanceStride = sizeof(SpriteInstance);
 Renderer::Renderer() = default;
 
 Renderer::~Renderer() {
+  if (m_textRenderer) {
+    m_textRenderer->Release();
+    m_textRenderer.reset();
+  }
   if (m_batch) {
     m_batch->InvalidateTextureGroups();
   }
@@ -62,6 +68,7 @@ Renderer::~Renderer() {
   m_fullscreenQuad.Release();
   m_frameGroup.reset();
   m_defaultPass.reset();
+  m_overlayPass.reset();
   m_defaultTexture.reset();
   m_textureCache.clear();
   m_shaderStages.clear();
@@ -69,6 +76,7 @@ Renderer::~Renderer() {
   m_spritePipeline.reset();
   m_lightPipeline.reset();
   m_compositePipeline.reset();
+  m_textPipeline.reset();
 };
 
 void Renderer::Init(graphics::Device &device, int width, int height) {
@@ -146,6 +154,10 @@ void Renderer::Init(graphics::Device &device, int width, int height) {
 
   m_batch = std::make_unique<SpriteBatch>();
   m_batch->Init(device, *m_textureLayout, m_defaultTexture.get());
+
+  m_textRenderer = std::make_unique<TextRenderer>();
+  m_textRenderer->Init(device, *m_frameLayout, *m_textureLayout);
+
   m_fullscreenQuad.Init(device);
 
   m_lightRenderer.Init(device);
@@ -201,11 +213,16 @@ void Renderer::BeginFrame(const math::Camera &camera) {
   if (m_batch)
     m_batch->Begin(camera.viewProjection);
 
+  if (m_textRenderer)
+    m_textRenderer->BeginFrame();
+
   m_drawList.Clear();
   m_pipeline.Reset();
   m_hasSprites = false;
   m_hasLights = false;
   m_blitOverride = AttachNone;
+  m_lastDrawCalls = 0;
+  m_lastQuadCount = 0;
   m_frameActive = true;
 }
 
@@ -218,6 +235,7 @@ void Renderer::EndFrame() {
   const bool wantComposite = m_hasSprites && m_hasLights;
   const bool wantSpriteOnly = m_hasSprites && !m_hasLights;
   const bool wantLightOnly = !m_hasSprites && m_hasLights;
+  const bool hasText = m_textRenderer && m_textRenderer->HasPending();
 
   if (wantLightOnly) {
     if (m_pipeline.BeginStage(RenderStage::ClearDepth)) {
@@ -261,13 +279,18 @@ void Renderer::EndFrame() {
       m_pipeline.EndStage(RenderStage::Blit);
     }
   } else {
-    Logger::Warn("[Renderer] EndFrame with no submission");
+    if (!hasText)
+      Logger::Warn("[Renderer] EndFrame with no submission");
+
     if (m_device && m_defaultPass) {
       auto &cmd = m_device->Cmd();
       cmd.BeginRenderPass(*m_defaultPass);
       cmd.EndRenderPass();
     }
   }
+
+  if (hasText)
+    ExecuteTextOverlay();
 
   m_drawList.Clear();
   m_lightBuffer.pointCount = 0;
@@ -285,7 +308,10 @@ void Renderer::EndFrame() {
       m_frameRing->OnFrameCompleted(frame);
     if (m_compositeParamsRing)
       m_compositeParamsRing->OnFrameCompleted(frame);
-    m_batch->OnFrameCompleted(frame);
+    if (m_batch)
+      m_batch->OnFrameCompleted(frame);
+    if (m_textRenderer)
+      m_textRenderer->OnFrameCompleted(frame);
     m_lightRenderer.OnFrameCompleted(frame);
   }
 }
@@ -295,6 +321,14 @@ void Renderer::Draw(const glm::vec2 &position, const glm::vec2 &scale, float rot
                     const glm::vec2 &uvMax, [[maybe_unused]] int layer) {
   m_drawList.Push(position, scale, rotation, color, texture, uvMin, uvMax);
   m_hasSprites = true;
+}
+
+void Renderer::DrawText(const resources::FontAsset &font, const std::string &text,
+                        const glm::vec2 &position, float scale, const math::Color &color,
+                        const glm::mat4 &projection, float maxWidth, TextAlignment alignment) {
+  if (!m_frameActive || !m_textRenderer)
+    return;
+  m_textRenderer->Draw(font, text, position, scale, color, projection, maxWidth, alignment);
 }
 
 const Texture *Renderer::GetTexture(const resources::TextureAsset &asset) {
@@ -520,6 +554,21 @@ void Renderer::ExecuteClearDepth() {
   cmd.EndRenderPass();
 }
 
+void Renderer::ExecuteTextOverlay() {
+  if (!m_device || !m_textRenderer || !m_textPipeline || !m_overlayPass ||
+      !m_textRenderer->HasPending()) {
+    return;
+  }
+
+  auto &cmd = m_device->Cmd();
+  cmd.BeginRenderPass(*m_overlayPass);
+  m_textRenderer->Submit(cmd, *m_textPipeline);
+  cmd.EndRenderPass();
+
+  m_lastDrawCalls += m_textRenderer->LastDrawCalls();
+  m_lastQuadCount += m_textRenderer->LastInstanceCount();
+}
+
 void Renderer::ExecuteFullscreen(int mode, const graphics::Texture *sceneTexture,
                                  const graphics::Texture *lightTexture) {
   if (!m_device || !m_compositeLayout || !m_compositePipeline || !m_defaultPass ||
@@ -556,7 +605,7 @@ void Renderer::EnsureRenderTargets() {
   const bool targetsMatch = m_sceneRT.Width() == m_width && m_sceneRT.Height() == m_height &&
                             m_lightRT.Width() == m_width && m_lightRT.Height() == m_height;
 
-  if (targetsMatch && m_defaultPass)
+  if (targetsMatch && m_defaultPass && m_overlayPass)
     return;
 
   InvalidateCompositeGroups();
@@ -580,6 +629,23 @@ void Renderer::EnsureRenderTargets() {
   passInfo.depth.store = graphics::StoreAction::DontCare;
 
   m_defaultPass = m_device->CreateRenderPass(passInfo);
+
+  graphics::RenderPassDescription overlayInfo;
+  overlayInfo.width = m_width;
+  overlayInfo.height = m_height;
+  overlayInfo.debugName = "TextOverlayPass";
+
+  graphics::ColorAttachment overlayColor;
+  overlayColor.texture = nullptr;
+  overlayColor.load = graphics::LoadAction::Load;
+  overlayColor.store = graphics::StoreAction::Store;
+
+  overlayInfo.colors.push_back(overlayColor);
+  overlayInfo.depth.load = graphics::LoadAction::DontCare;
+  overlayInfo.depth.store = graphics::StoreAction::DontCare;
+
+  m_overlayPass = m_device->CreateRenderPass(overlayInfo);
+
   RebuildPipelines();
 }
 
@@ -631,6 +697,7 @@ void Renderer::RebuildPipelines() {
   m_spritePipeline.reset();
   m_compositePipeline.reset();
   m_lightPipeline.reset();
+  m_textPipeline.reset();
 
   graphics::Device &device = *m_device;
 
@@ -710,6 +777,38 @@ void Renderer::RebuildPipelines() {
       m_compositePipeline = device.CreatePipeline(info);
     }
   }
+
+  if (m_textShader) {
+    if (auto *stages = GetOrCreateShaderStages(*m_textShader)) {
+      graphics::PipelineCreateInfo info;
+      info.name = "TextPipeline";
+      info.shaderStages = stages;
+      info.bindGroupLayouts = {m_frameLayout.get(), m_textureLayout.get()};
+      info.vertexInput.strides = {static_cast<std::uint32_t>(2 * sizeof(float)),
+                                  static_cast<std::uint32_t>(sizeof(SpriteInstance))};
+      info.vertexInput.attributes = {
+          {0, 0, graphics::VertexFormat::Float2, 0, 0},
+          {1, 1, graphics::VertexFormat::Float2,
+           static_cast<std::uint32_t>(offsetof(SpriteInstance, position)), 1},
+          {2, 1, graphics::VertexFormat::Float2,
+           static_cast<std::uint32_t>(offsetof(SpriteInstance, scale)), 1},
+          {3, 1, graphics::VertexFormat::Float,
+           static_cast<std::uint32_t>(offsetof(SpriteInstance, rotation)), 1},
+          {4, 1, graphics::VertexFormat::Float4,
+           static_cast<std::uint32_t>(offsetof(SpriteInstance, color)), 1},
+          {5, 1, graphics::VertexFormat::Float4,
+           static_cast<std::uint32_t>(offsetof(SpriteInstance, uvRect)), 1},
+      };
+      info.inputAssembly.topology = graphics::PrimitiveTopology::TriangleList;
+      info.colorBlend = graphics::ColorBlendState::AlphaBlend();
+      info.depthStencil = graphics::DepthStencilState::TestDisabled();
+      info.depthStencil.depthWrite = false;
+      info.colorAttachmentFormats = {graphics::Format::RGBA8_Unorm};
+      info.depthAttachmentFormat = graphics::Format::Undefined;
+      info.sampleCount = 1;
+      m_textPipeline = device.CreatePipeline(info);
+    }
+  }
 }
 
 graphics::ShaderStages *Renderer::GetOrCreateShaderStages(const resources::ShaderAsset &asset) {
@@ -787,11 +886,16 @@ void Renderer::RefreshShaders() {
 
   if (m_batch)
     m_batch->InvalidateTextureGroups();
+
+  if (m_textRenderer)
+    m_textRenderer->InvalidateFontGroups();
+
   InvalidateCompositeGroups();
 
   m_spritePipeline.reset();
   m_lightPipeline.reset();
   m_compositePipeline.reset();
+  m_textPipeline.reset();
   m_textureCache.clear();
   m_shaderStages.clear();
   m_shaderSources.clear();
@@ -803,6 +907,7 @@ void Renderer::RefreshShaders() {
   m_spriteShader = acquire(asset::builtin::kSpriteShader);
   m_lightShader = acquire(asset::builtin::kLightShader);
   m_compositeShader = acquire(asset::builtin::kCompositeShader);
+  m_textShader = acquire(asset::builtin::kTextShader);
 
   m_shaderGeneration = m_assets->GetReloadGeneration();
   RebuildPipelines();

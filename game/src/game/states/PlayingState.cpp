@@ -1,6 +1,5 @@
 #include "game/states/PlayingState.hpp"
 
-#include "engine/assets/builtin/BuiltinShaders.hpp"
 #include "engine/assets/manager/AssetManagerEditor.hpp"
 #include "engine/audio/MusicPlayer.hpp"
 #include "engine/components/AudioSource.hpp"
@@ -14,7 +13,6 @@
 #include "engine/render/Renderer.hpp"
 #include "engine/resources/SoundAsset.hpp"
 #include "engine/resources/TextureAtlasAsset.hpp"
-#include "engine/resources/builtin/BuiltinShaderQueries.hpp"
 #include "engine/scene/SceneSerializer.hpp"
 #include "engine/systems/AudioSystem.hpp"
 #include "engine/systems/TextRenderSystem.hpp"
@@ -37,7 +35,6 @@
 
 #include <cmath>
 #include <cstdlib>
-#include <glad/gl.h>
 #include <glm/glm.hpp>
 #include <imgui.h>
 #include <string>
@@ -122,7 +119,6 @@ void PlayingState::OnEnter(engine::core::Game &game) {
   }
 
   ResolveHandles(game);
-  RefreshTextShader(game);
 
   for (auto h : {m_fontHandle, m_atlasHandle, m_bgmHandle, m_heroAttackSfxHandle}) {
     if (!h.IsNull())
@@ -225,8 +221,6 @@ void PlayingState::OnEnter(engine::core::Game &game) {
 void PlayingState::OnExit(engine::core::Game &game) {
   m_music.reset();
   m_atlasCache.reset();
-  m_textShaderAsset.reset();
-  m_textRenderer.SetShader(nullptr);
 
   auto *assets = game.Assets();
   if (!assets)
@@ -343,10 +337,10 @@ void PlayingState::OnRender(engine::core::Game &game) {
   DrawWorldGrid(renderer, cam.visibleBounds, *m_atlasCache);
   renderer.RenderSprites(m_scene, game.Assets());
   renderer.RenderLights(m_scene);
-  renderer.EndFrame();
 
   const glm::mat4 uiProjection = game.Display().UiProjection() / game.Display().AspectRatio();
-  engine::systems::TextRenderSystem(reg, *game.Assets(), m_textRenderer, uiProjection);
+  engine::systems::TextRenderSystem(reg, *game.Assets(), renderer, uiProjection);
+  renderer.EndFrame();
 }
 
 void PlayingState::OnKey(engine::core::Game &game, engine::input::Key key, int scancode,
@@ -438,8 +432,6 @@ void PlayingState::OnResize(engine::core::Game &game, int w, int h) {
 }
 
 void PlayingState::ReloadAssets(engine::core::Game &game) {
-  RefreshTextShader(game);
-
   auto *assets = game.Assets();
   if (!assets)
     return;
@@ -595,16 +587,4 @@ void PlayingState::DrawSceneDebug(engine::core::Game &game) {
   }
 
   ImGui::End();
-}
-
-void PlayingState::RefreshTextShader(engine::core::Game &game) {
-  auto *assets = game.Assets();
-  if (!assets)
-    return;
-
-  if (auto shader =
-          engine::resources::builtin::AcquireShader(*assets, engine::asset::builtin::kTextShader)) {
-    m_textShaderAsset = std::move(shader);
-    m_textRenderer.SetShader(m_textShaderAsset.get());
-  }
 }

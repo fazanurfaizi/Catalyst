@@ -1,13 +1,16 @@
 #pragma once
 
-#include <glad/gl.h>
+#include "engine/render/texture/Texture.hpp"
 #include <glm/glm.hpp>
 #include <map>
+
+namespace engine::graphics {
+class Device;
+}
 
 namespace engine::render {
 
 struct Glyph {
-  GLuint textureId;
   glm::ivec2 size;
   glm::ivec2 bearing;
   float advance;
@@ -17,15 +20,13 @@ struct Glyph {
 
 class Font {
 public:
-  Font() = default;
+  Font();
   ~Font();
 
   Font(const Font &) = delete;
   Font &operator=(const Font &) = delete;
-  Font(Font &&) noexcept;
-  Font &operator=(Font &&) noexcept;
 
-  bool UploadAtlasFromR8(std::uint32_t width, std::uint32_t height,
+  bool UploadAtlasFromR8(graphics::Device &device, std::uint32_t width, std::uint32_t height,
                          const std::uint8_t *coverage);
 
   void SetGlyph(std::uint32_t codepoint, Glyph glyph);
@@ -34,12 +35,10 @@ public:
 
   const Glyph &GetCharacter(char c) const;
 
-  GLuint GetTextureId() const noexcept { return m_textureId; }
+  const Texture &GetAtlas() const noexcept { return m_atlas; }
   float GetAscent() const noexcept { return m_ascent; }
   float GetDescent() const noexcept { return m_descent; }
-  float GetLineHeight() const noexcept {
-    return m_ascent - m_descent + m_lineGap;
-  }
+  float GetLineHeight() const noexcept { return m_ascent - m_descent + m_lineGap; }
 
   std::map<std::uint32_t, Glyph> &Glyphs() { return m_glyphs; }
 
@@ -50,9 +49,7 @@ public:
   }
 
 private:
-  void Release();
-
-  GLuint m_textureId = 0;
+  Texture m_atlas;
   std::map<std::uint32_t, Glyph> m_glyphs;
   float m_ascent = 0.0f;
   float m_descent = 0.0f;

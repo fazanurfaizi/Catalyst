@@ -1,78 +1,39 @@
 #include "engine/render/text/Font.hpp"
+
+#include "engine/graphics/Device.hpp"
 #include "engine/utils/Logger.hpp"
-#include "glad/gl.h"
+#include <limits>
 
 namespace engine::render {
 
-Font::~Font() { Release(); }
+Font::Font() = default;
 
-Font::Font(Font &&other) noexcept
-    : m_textureId(other.m_textureId), m_glyphs(std::move(other.m_glyphs)),
-      m_ascent(other.m_ascent), m_descent(other.m_descent),
-      m_lineGap(other.m_lineGap) {
-  other.m_textureId = 0;
-  other.m_ascent = other.m_descent = other.m_lineGap = 0.0f;
-}
+Font::~Font() = default;
 
-Font &Font::operator=(Font &&other) noexcept {
-  if (this != &other) {
-    Release();
-    m_textureId = other.m_textureId;
-    m_glyphs = std::move(other.m_glyphs);
-    m_ascent = other.m_ascent;
-    m_descent = other.m_descent;
-    m_lineGap = other.m_lineGap;
-
-    other.m_textureId = 0;
-    other.m_ascent = other.m_descent = other.m_lineGap = 0.0f;
-  }
-  return *this;
-}
-
-void Font::Release() {
-  if (m_textureId) {
-    glDeleteTextures(1, &m_textureId);
-    m_textureId = 0;
-  }
-  m_glyphs.clear();
-}
-
-bool Font::UploadAtlasFromR8(std::uint32_t width, std::uint32_t height,
+bool Font::UploadAtlasFromR8(graphics::Device &device, std::uint32_t width, std::uint32_t height,
                              const std::uint8_t *coverage) {
   if (width == 0 || height == 0 || coverage == nullptr) {
     Logger::Error("[Font] UploadAtlasFromR8: empty atlas");
     return false;
   }
 
-  if (m_textureId) {
-    glDeleteTextures(1, &m_textureId);
-    m_textureId = 0;
+  if (width > static_cast<std::uint32_t>(std::numeric_limits<int>::max()) ||
+      height > static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+    Logger::Error("[Render/Font] UploadAtlasFromR8: atlas dimensions %ux%u are too large", width,
+                  height);
+    return false;
   }
 
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-  glGenTextures(1, &m_textureId);
-  glBindTexture(GL_TEXTURE_2D, m_textureId);
-
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, static_cast<GLsizei>(width),
-               static_cast<GLsizei>(height), 0, GL_RED, GL_UNSIGNED_BYTE,
-               coverage);
-
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-
-  glBindTexture(GL_TEXTURE_2D, 0);
-
-  if (m_textureId == 0) {
-    Logger::Error("[Font] UploadAtlasFromR8: glGenTextures failed");
+  m_atlas.Upload(device, static_cast<int>(width), static_cast<int>(height),
+                 resources::ImageFormat::R8, coverage, /*generateMipmaps=*/false);
+  if (!m_atlas.IsValid()) {
+    Logger::Error("[Render/Font] UploadAtlasFromR8: atlas upload failed");
     return false;
   }
   return true;
 }
 
 void Font::SetGlyph(std::uint32_t codepoint, Glyph glyph) {
-  glyph.textureId = m_textureId;
   m_glyphs[codepoint] = std::move(glyph);
 }
 

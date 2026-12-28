@@ -70,6 +70,7 @@ void SpriteBatch::Init(graphics::Device &device, const graphics::BindGroupLayout
 
   graphics::RingBufferCreateInfo ringInfo;
   ringInfo.size = framesInFlight * (maxBytes + alignment);
+  ringInfo.usage = graphics::BufferUsage::Vertex | graphics::BufferUsage::CpuWritable;
   ringInfo.debugName = "SpriteInstanceRing";
   m_instanceRing = std::make_unique<graphics::RingBuffer>(device, ringInfo);
 }

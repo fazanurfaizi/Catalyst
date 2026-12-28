@@ -1,4 +1,6 @@
 #include "engine/render/text/TextLayout.hpp"
+#include "engine/math/Color.hpp"
+#include "engine/render/sprite/SpriteDrawList.hpp"
 #include <sstream>
 
 namespace engine::render {
@@ -63,8 +65,7 @@ const Glyph *ResolveGlyph(const Font &font, std::uint32_t cp) {
 
 } // namespace
 
-float TextLayout::MeasureStringWidth(const Font &font, const std::string &text,
-                                     float scale) {
+float TextLayout::MeasureStringWidth(const Font &font, const std::string &text, float scale) {
   float width = 0.0f;
   for (std::uint32_t c : DecodeUtf8(text)) {
     if (const Glyph *glyph = ResolveGlyph(font, c)) {
@@ -74,8 +75,7 @@ float TextLayout::MeasureStringWidth(const Font &font, const std::string &text,
   return width;
 }
 
-std::vector<LineInfo> TextLayout::WrapText(const Font &font,
-                                           const std::string &text,
+std::vector<LineInfo> TextLayout::WrapText(const Font &font, const std::string &text,
                                            float maxWidth, float scale) {
   std::vector<LineInfo> lines;
 
@@ -132,8 +132,7 @@ std::vector<LineInfo> TextLayout::WrapText(const Font &font,
     }
 
     // blank line
-    lines.push_back(anyWords ? LineInfo{currentLine, currentLineWidth}
-                             : LineInfo{"", 0.0f});
+    lines.push_back(anyWords ? LineInfo{currentLine, currentLineWidth} : LineInfo{"", 0.0f});
 
     if (last)
       break;
@@ -143,8 +142,7 @@ std::vector<LineInfo> TextLayout::WrapText(const Font &font,
   return lines;
 }
 
-LayoutMetrics TextLayout::ComputeLayout(const Font &font,
-                                        const std::string &text, float maxWidth,
+LayoutMetrics TextLayout::ComputeLayout(const Font &font, const std::string &text, float maxWidth,
                                         float scale) {
   LayoutMetrics metrics;
   metrics.lines = WrapText(font, text, maxWidth, scale);
@@ -156,27 +154,21 @@ LayoutMetrics TextLayout::ComputeLayout(const Font &font,
   }
 
   metrics.totalHeight =
-      metrics.lines.empty()
-          ? 0.0f
-          : static_cast<float>(metrics.lines.size()) * metrics.lineHeight;
+      metrics.lines.empty() ? 0.0f : static_cast<float>(metrics.lines.size()) * metrics.lineHeight;
 
   return metrics;
 }
 
-void TextLayout::BuildTextBatch(const Font &font, const std::string &text,
-                                float maxWidth, float scale,
-                                TextAlignment alignment,
-                                std::vector<Vertex> &outVertices,
+void TextLayout::BuildTextBatch(const Font &font, const std::string &text, float maxWidth,
+                                float scale, TextAlignment alignment, const math::Color &color,
+                                std::vector<SpriteInstance> &outInstances,
                                 const glm::vec2 &origin) {
-  outVertices.clear();
-
   const LayoutMetrics metrics = ComputeLayout(font, text, maxWidth, scale);
 
   const float boxWidth = (maxWidth > 0.0f) ? maxWidth : metrics.maxLineWidth;
   const float lineHeight = metrics.lineHeight;
 
-  // 6 vertices per decoded codepoint
-  outVertices.reserve(text.size() * 6);
+  outInstances.reserve(text.size() + text.size());
 
   float cursorY = origin.y;
 
@@ -203,23 +195,13 @@ void TextLayout::BuildTextBatch(const Font &font, const std::string &text,
       const float w = glyph->size.x * scale;
       const float h = glyph->size.y * scale;
 
-      const glm::vec2 tl{xpos, ypos};
-      const glm::vec2 tr{xpos + w, ypos};
-      const glm::vec2 bl{xpos, ypos + h};
-      const glm::vec2 br{xpos + w, ypos + h};
-
-      const glm::vec2 uvTL{glyph->uvMin.x, glyph->uvMax.y};
-      const glm::vec2 uvTR{glyph->uvMax.x, glyph->uvMax.y};
-      const glm::vec2 uvBL{glyph->uvMin.x, glyph->uvMin.y};
-      const glm::vec2 uvBR{glyph->uvMax.x, glyph->uvMin.y};
-
-      outVertices.push_back({tl, uvTL});
-      outVertices.push_back({bl, uvBL});
-      outVertices.push_back({br, uvBR});
-
-      outVertices.push_back({tl, uvTL});
-      outVertices.push_back({br, uvBR});
-      outVertices.push_back({tr, uvTR});
+      SpriteInstance instance{};
+      instance.position = {xpos + w * 0.5f, ypos + h * 0.5f};
+      instance.scale = {w, h};
+      instance.rotation = 0.0f;
+      instance.color = color.toVec4();
+      instance.uvRect = {glyph->uvMin.x, glyph->uvMin.y, glyph->uvMax.x, glyph->uvMax.y};
+      outInstances.push_back(instance);
 
       cursorX += glyph->advance * scale;
     }

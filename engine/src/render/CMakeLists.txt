@@ -8,8 +8,6 @@ target_sources(engine_render PRIVATE
   pipeline/FullscreenQuad.cpp
   pipeline/RenderTarget.cpp
 
-  gl/Shader.cpp
-
   sprite/SpriteBatch.cpp
   sprite/SpriteDrawList.cpp
 
@@ -34,6 +32,4 @@ target_link_libraries(engine_render
     engine_core
   PRIVATE
     glm
-    glad
-    glfw
 )

@@ -61,7 +61,7 @@ public:
 
     BufferCreateInfo bufferInfo;
     bufferInfo.capacity = requestedSize;
-    bufferInfo.usage = BufferUsage::Uniform | BufferUsage::CpuWritable;
+    bufferInfo.usage = createInfo.usage;
     bufferInfo.debugName = createInfo.debugName;
     m_buffer = device.CreateBuffer(bufferInfo);
     if (m_buffer == nullptr) {

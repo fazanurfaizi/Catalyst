@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/graphics/Enums.hpp"
 #include "engine/graphics/RingBufferRange.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -13,6 +14,7 @@ class Device;
 class RingBufferCreateInfo {
 public:
   std::size_t size{4u * 1024u * 1024u};
+  BufferUsage usage{BufferUsage::Uniform | BufferUsage::CpuWritable};
   const char *debugName{nullptr};
 };
 
@@ -21,8 +23,7 @@ public:
   RingBuffer(Device &device, const RingBufferCreateInfo &createInfo);
   ~RingBuffer();
 
-  [[nodiscard]] RingBufferRange Acquire(std::size_t size,
-                                        std::size_t alignment);
+  [[nodiscard]] RingBufferRange Acquire(std::size_t size, std::size_t alignment);
   [[nodiscard]] Buffer &GetBuffer();
   [[nodiscard]] std::size_t Capacity() const;
 
