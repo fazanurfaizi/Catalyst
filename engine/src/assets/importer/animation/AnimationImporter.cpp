@@ -1,6 +1,7 @@
 #include "engine/assets/importer/animation/AnimationImporter.hpp"
+
+#include "engine/animation/AnimationData.hpp"
 #include "engine/assets/importer/animation/AnimationImportResult.hpp"
-#include "engine/resources/AnimationAsset.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -135,8 +136,8 @@ ImportAnimation(const ImportRequest &request) {
 
       const std::string property =
           trackNode["TrackProperty"].get<std::string>();
-      if (resources::StringToTrackProperty.find(property) ==
-          resources::StringToTrackProperty.end()) {
+      if (animation::StringToTrackProperty.find(property) ==
+          animation::StringToTrackProperty.end()) {
         return ImportResult<ImportedAssetDataPtr>::Err(
             ImportError::Make(ImportError::Code::MalformedContent,
                               where + " unknown TrackProperty '" + property +

@@ -1,21 +1,18 @@
 #pragma once
 
+#include "engine/math/AtlasRegion.hpp"
 #include "engine/resources/TextureAsset.hpp"
 #include "engine/resources/TextureFormat.hpp"
 #include "engine/utils/StringHash.hpp"
 
 #include <glm/glm.hpp>
 
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <utility>
 
 namespace engine::resources {
-
-struct AtlasRegion {
-  glm::vec2 uvMin{0.0f, 0.0f};
-  glm::vec2 uvMax{1.0f, 1.0f};
-};
 
 class TextureAtlasAsset : public TextureAsset {
 public:
@@ -31,7 +28,7 @@ public:
   }
   asset::AssetType Type() const override { return StaticType(); }
 
-  const AtlasRegion *GetRegion(const std::string &name) const {
+  const math::AtlasRegion *GetRegion(const std::string &name) const {
     auto it = m_nameToId.find(name);
     return it == m_nameToId.end() ? nullptr : &m_regionsById[it->second];
   }
@@ -41,7 +38,7 @@ public:
     return it == m_nameToId.end() ? kInvalidRegionId : it->second;
   }
 
-  const AtlasRegion *GetRegionById(RegionId id) const {
+  const math::AtlasRegion *GetRegionById(RegionId id) const {
     return IsValid(id) ? &m_regionsById[id] : nullptr;
   }
 
@@ -54,9 +51,7 @@ public:
 
   std::size_t RegionCount() const { return m_regionsById.size(); }
 
-  const graphics::Texture &GetTexture() const noexcept { return m_texture; }
-
-  void AssignRegion(std::string name, AtlasRegion region) {
+  void AssignRegion(std::string name, math::AtlasRegion region) {
     const RegionId id = static_cast<RegionId>(m_regionsById.size());
     m_regionsById.push_back(region);
     m_regionNamesById.emplace_back(name);
@@ -65,16 +60,12 @@ public:
 
   void AssignCpuPixels(const TextureSpecification &spec,
                        std::vector<std::uint8_t> pixels) {
-    ReleaseGpu();
     m_spec = spec;
     m_cpuPixels = std::move(pixels);
   }
 
-protected:
-  bool HandleGpuUpload() const override;
-
 private:
-  std::vector<AtlasRegion> m_regionsById;
+  std::vector<math::AtlasRegion> m_regionsById;
   std::vector<std::string> m_regionNamesById;
   std::unordered_map<std::string, RegionId, StringHash, std::equal_to<>>
       m_nameToId;

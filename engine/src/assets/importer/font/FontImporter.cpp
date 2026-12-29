@@ -1,4 +1,5 @@
 #include "engine/assets/importer/font/FontImporter.hpp"
+
 #include "engine/assets/importer/font/FontImportResult.hpp"
 
 #include <algorithm>
@@ -15,8 +16,7 @@ namespace {
 
 ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
   const FontImportSettings *settings = nullptr;
-  if (request.settings &&
-      request.settings->GetImporterId() == "catalyst.font") {
+  if (request.settings && request.settings->GetImporterId() == "catalyst.font") {
     settings = static_cast<const FontImportSettings *>(request.settings);
   }
   static const FontImportSettings kDefaultSettings{};
@@ -24,15 +24,14 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
     settings = &kDefaultSettings;
 
   const float pixelSize = settings->pixelSize;
-  const float atlasW = settings->atlasWidth;
-  const float atlasH = settings->atlasHeight;
+  const std::uint32_t atlasW = static_cast<std::uint32_t>(settings->atlasWidth);
+  const std::uint32_t atlasH = static_cast<std::uint32_t>(settings->atlasHeight);
   const std::uint32_t firstCodepoint = settings->firstCodepoint;
   const std::uint32_t charCount = settings->charCount;
 
   if (!(pixelSize >= 1.0f && pixelSize <= 4096.0f)) {
     return ImportResult<ImportedAssetDataPtr>::Err(
-        ImportError::Make(ImportError::Code::MalformedContent,
-                          "pixelSize must be in [1, 4096]")
+        ImportError::Make(ImportError::Code::MalformedContent, "pixelSize must be in [1, 4096]")
             .WithPath(request.absolutePath));
   }
 
@@ -45,13 +44,11 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
 
   if (charCount == 0 || charCount > 4096) {
     return ImportResult<ImportedAssetDataPtr>::Err(
-        ImportError::Make(ImportError::Code::MalformedContent,
-                          "charCount must be in [1, 4096]")
+        ImportError::Make(ImportError::Code::MalformedContent, "charCount must be in [1, 4096]")
             .WithPath(request.absolutePath));
   }
 
-  const std::uint64_t lastCodepoint =
-      static_cast<std::uint64_t>(firstCodepoint) + charCount - 1;
+  const std::uint64_t lastCodepoint = static_cast<std::uint64_t>(firstCodepoint) + charCount - 1;
   if (lastCodepoint > 0x10FFFFull) {
     return ImportResult<ImportedAssetDataPtr>::Err(
         ImportError::Make(ImportError::Code::MalformedContent,
@@ -63,16 +60,14 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
       static_cast<std::uint64_t>(atlasW) * static_cast<std::uint64_t>(atlasH);
   if (pixelCount > 64ull * 1024ull * 1024ull) {
     return ImportResult<ImportedAssetDataPtr>::Err(
-        ImportError::Make(ImportError::Code::TooLarge,
-                          "font atlas exceeds 64 MiB of coverage")
+        ImportError::Make(ImportError::Code::TooLarge, "font atlas exceeds 64 MiB of coverage")
             .WithPath(request.absolutePath));
   }
 
   std::ifstream in(request.absolutePath, std::ios::binary);
   if (!in) {
     return ImportResult<ImportedAssetDataPtr>::Err(
-        ImportError::Make(ImportError::Code::FileUnreadable,
-                          "Could not open font file")
+        ImportError::Make(ImportError::Code::FileUnreadable, "Could not open font file")
             .WithPath(request.absolutePath));
   }
 
@@ -80,8 +75,8 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
   const std::streamoff fileSize = in.tellg();
   in.seekg(0, std::ios::beg);
   if (fileSize <= 0) {
-    return ImportResult<ImportedAssetDataPtr>::Err(ImportError::Make(
-        ImportError::Code::FileUnreadable, "Font file is empty"));
+    return ImportResult<ImportedAssetDataPtr>::Err(
+        ImportError::Make(ImportError::Code::FileUnreadable, "Font file is empty"));
   }
 
   if (static_cast<std::uint64_t>(fileSize) >
@@ -96,8 +91,7 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
   if (!in.read(reinterpret_cast<char *>(fontDataBuf.data()),
                static_cast<std::streamsize>(fileSize))) {
     return ImportResult<ImportedAssetDataPtr>::Err(
-        ImportError::Make(ImportError::Code::FileUnreadable,
-                          "Font file read failed")
+        ImportError::Make(ImportError::Code::FileUnreadable, "Font file read failed")
             .WithPath(request.absolutePath));
   }
 
@@ -120,17 +114,17 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
   std::vector<std::uint8_t> atlasPixels(atlasW * atlasH, 0);
 
   stbtt_pack_context ctx{};
-  if (!stbtt_PackBegin(&ctx, atlasPixels.data(), atlasW, atlasH, 0, 1,
-                       nullptr)) {
+  if (!stbtt_PackBegin(&ctx, atlasPixels.data(), static_cast<int>(atlasW), static_cast<int>(atlasH),
+                       0, 1, nullptr)) {
     return ImportResult<ImportedAssetDataPtr>::Err(
         ImportError::Make(ImportError::Code::Internal, "stbtt_PackBegin failed")
             .WithPath(request.absolutePath));
   }
 
   std::vector<stbtt_packedchar> packedChars(charCount);
-  const int packResult = stbtt_PackFontRange(
-      &ctx, fontDataBuf.data(), 0, pixelSize, static_cast<int>(firstCodepoint),
-      static_cast<int>(charCount), packedChars.data());
+  const int packResult =
+      stbtt_PackFontRange(&ctx, fontDataBuf.data(), 0, pixelSize, static_cast<int>(firstCodepoint),
+                          static_cast<int>(charCount), packedChars.data());
 
   stbtt_PackEnd(&ctx);
 
@@ -149,8 +143,7 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
   result->atlasHeight = atlasH;
   result->atlasPixels = std::move(atlasPixels);
   result->firstCodepoint = firstCodepoint;
-  result->textHeight =
-      static_cast<std::uint32_t>(std::ceil(std::max(lineHeight, 1.0f)));
+  result->textHeight = static_cast<std::uint32_t>(std::ceil(std::max(lineHeight, 1.0f)));
   result->ascent = ascent;
   result->descent = descent;
   result->lineGap = lineGap;
@@ -160,10 +153,17 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
     const stbtt_packedchar &pc = packedChars[i];
     GlyphCpu &g = result->glyphs[i];
 
-    g.texCoords[0] = {pc.x0 / atlasW, pc.y0 / atlasH};
-    g.texCoords[1] = {pc.x1 / atlasW, pc.y0 / atlasH};
-    g.texCoords[2] = {pc.x1 / atlasW, pc.y1 / atlasH};
-    g.texCoords[3] = {pc.x0 / atlasW, pc.y1 / atlasH};
+    const float atlasWidthF = static_cast<float>(atlasW);
+    const float atlasHeightF = static_cast<float>(atlasH);
+
+    g.texCoords[0] = {static_cast<float>(pc.x0) / atlasWidthF,
+                      static_cast<float>(pc.y0) / atlasHeightF};
+    g.texCoords[1] = {static_cast<float>(pc.x1) / atlasWidthF,
+                      static_cast<float>(pc.y0) / atlasHeightF};
+    g.texCoords[2] = {static_cast<float>(pc.x1) / atlasWidthF,
+                      static_cast<float>(pc.y1) / atlasHeightF};
+    g.texCoords[3] = {static_cast<float>(pc.x0) / atlasWidthF,
+                      static_cast<float>(pc.y1) / atlasHeightF};
 
     g.size = {pc.x1 - pc.x0, pc.y1 - pc.y0};
     g.advance = pc.xadvance;
@@ -179,8 +179,7 @@ ImportResult<ImportedAssetDataPtr> ImportFont(const ImportRequest &request) {
 
 } // namespace
 
-ImportResult<ImportedAssetDataPtr>
-FontImporter::Import(const ImportRequest &request) const {
+ImportResult<ImportedAssetDataPtr> FontImporter::Import(const ImportRequest &request) const {
   return ImportFont(request);
 }
 

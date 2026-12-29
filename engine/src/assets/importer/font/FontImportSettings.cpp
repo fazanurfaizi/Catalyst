@@ -1,4 +1,5 @@
 #include "engine/assets/importer/font/FontImportSettings.hpp"
+
 #include "engine/assets/importer/ImportSettings.hpp"
 
 namespace engine::asset {
@@ -31,7 +32,7 @@ void FontImportSettings::FromJson(const json &j) {
   if (j.contains("pixelSize") && j["pixelSize"].is_number())
     pixelSize = j["pixelSize"].get<float>();
   if (j.contains("atlasWidth") && j["atlasWidth"].is_number())
-    atlasWidth = j["atlasWidth"].get<float>();
+    atlasWidth = j["atlasWidth"].get<int>();
   if (j.contains("atlasHeight") && j["atlasHeight"].is_number_integer())
     atlasHeight = j["atlasHeight"].get<int>();
   if (j.contains("firstCodepoint") && j["firstCodepoint"].is_number_unsigned())

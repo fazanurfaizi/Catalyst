@@ -11,33 +11,26 @@ target_sources(engine_assets PRIVATE
   core/AssetType.cpp
   core/ImportError.cpp
 
-  finalizer/AnimationFinalizer.cpp
-  finalizer/AssetFinalizer.cpp
-  finalizer/FontFinalizer.cpp
-  finalizer/SoundFinalizer.cpp
-  finalizer/ShaderFinalizer.cpp
-  finalizer/Texture2DFinalizer.cpp
-  finalizer/TextureAtlasFinalizer.cpp
-
-  importer/ImporterRegistry.cpp
   importer/animation/AnimationImporter.cpp
   importer/font/FontImportSettings.cpp
   importer/font/FontImporter.cpp
-  importer/sound/SoundImporter.cpp
   importer/shader/ShaderImportSettings.cpp
   importer/shader/ShaderImporter.cpp
-  importer/texture2d/Texture2DImportSettings.cpp
-  importer/texture2d/Texture2DImporter.cpp
+  importer/sound/SoundImporter.cpp
   importer/texture-atlas/TextureAtlasImporter.cpp
   importer/texture-atlas/TextureAtlasBuilder.cpp
   importer/texture-atlas/TextureAtlasImportSettings.cpp
+  importer/texture2d/Texture2DImportSettings.cpp
+  importer/texture2d/Texture2DImporter.cpp
+
+  importer/ImporterRegistry.cpp
+
+  manager/AssetManagerRuntime.cpp
+  manager/AssetManagerEditor.cpp
 
   persistence/AtomicFileWriter.cpp
   persistence/RegistrySerializer.cpp
   persistence/SidecarSerializer.cpp
-
-  manager/AssetManagerRuntime.cpp
-  manager/AssetManagerEditor.cpp
 
   stb/stbi_image_impl.cpp
   stb/stb_truetype_impl.cpp
@@ -54,8 +47,7 @@ target_link_libraries(engine_assets
   PUBLIC
     engine_utils
     engine_math
-    engine_graphics
-    engine_resources
+    engine_animation
     nlohmann_json::nlohmann_json
   PRIVATE
     glm

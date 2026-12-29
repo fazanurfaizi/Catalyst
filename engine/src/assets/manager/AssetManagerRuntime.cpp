@@ -2,7 +2,7 @@
 
 #include "engine/assets/builtin/BuiltinShaders.hpp"
 #include "engine/assets/core/AssetRecord.hpp"
-#include "engine/assets/finalizer/AssetFinalizer.hpp"
+#include "engine/assets/finalizer/FinalizerRegistry.hpp"
 #include "engine/assets/persistence/SidecarSerializer.hpp"
 #include "engine/utils/Logger.hpp"
 
@@ -15,8 +15,10 @@
 namespace engine::asset {
 
 AssetManagerRuntime::AssetManagerRuntime(ImporterRegistry &registry,
+                                         FinalizerRegistry &finalizers,
                                          std::filesystem::path projectRoot)
-    : m_registry(registry), m_projectRoot(std::move(projectRoot)) {}
+    : m_registry(registry), m_finalizers(finalizers),
+      m_projectRoot(std::move(projectRoot)) {}
 
 void AssetManagerRuntime::AddRecord(AssetRecord record) {
   std::lock_guard<std::mutex> lock(m_mutex);
@@ -100,7 +102,7 @@ AssetManagerRuntime::LastError(AssetHandle handle) const {
 }
 
 std::shared_ptr<Asset> AssetManagerRuntime::AcquireRaw(AssetHandle handle) {
-  return EnsureGpu(handle);
+  return PreloadCpu(handle);
 }
 
 void AssetManagerRuntime::Retry(AssetHandle handle) {
@@ -111,20 +113,12 @@ void AssetManagerRuntime::Retry(AssetHandle handle) {
       return;
     m_cache.Clear(handle);
   }
-  (void)EnsureGpu(handle);
+  (void)PreloadCpu(handle);
 }
 
 void AssetManagerRuntime::Release(AssetHandle handle) {
-  std::shared_ptr<Asset> asset;
-  {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    asset = m_cache.FindAny(handle);
-    m_cache.Clear(handle);
-  }
-
-  if (asset) {
-    asset->ReleaseGpu();
-  }
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_cache.Clear(handle);
 }
 
 void AssetManagerRuntime::Reimport(AssetHandle handle) {
@@ -137,7 +131,7 @@ void AssetManagerRuntime::Reimport(AssetHandle handle) {
   }
   old.reset();
 
-  auto result = EnsureGpu(handle);
+  auto result = PreloadCpu(handle);
   if (!result) {
     Logger::Warn("[Asset] reimport failed for %s, generation not bumped",
                  handle.ToString().c_str());
@@ -212,14 +206,21 @@ std::shared_ptr<Asset> AssetManagerRuntime::PreloadCpu(AssetHandle handle) {
 
   try {
     if (isBuiltin) {
-      asset = builtin::CreateAsset(handle, builtinName);
-      if (!asset) {
+      auto data = builtin::CreateImportData(builtinName);
+      if (!data) {
         failure = ImportError::Make(ImportError::Code::Internal,
                                     "Built-in asset source missing")
                       .WithPath(builtin::PathOf(builtinName));
+      } else {
+        asset = m_finalizers.Finalize(handle, *data);
+
+        if (!asset) {
+          failure = ImportError::Make(ImportError::Code::Internal,
+                                      "Finalize failed (see log)")
+                        .WithPath(builtin::PathOf(builtinName));
+        }
       }
     } else {
-
       auto settings = LoadSidecarSettings(absPath, importer, &settingsHash);
 
       if (previousHash != 0 && previousHash != settingsHash) {
@@ -232,12 +233,11 @@ std::shared_ptr<Asset> AssetManagerRuntime::PreloadCpu(AssetHandle handle) {
       if (imported.IsError()) {
         failure = imported.Error();
       } else {
-        asset = AssetFinalizer::Finalize(handle, std::move(imported.Value()),
-                                         /*eagerGpu=*/false);
+        asset = m_finalizers.Finalize(handle, *imported.Value());
 
         if (!asset) {
           failure = ImportError::Make(ImportError::Code::Internal,
-                                      "CreateCPU failed (see log)")
+                                      "Finalize failed (see log)")
                         .WithPath(absPath);
         }
       }
@@ -270,34 +270,6 @@ std::shared_ptr<Asset> AssetManagerRuntime::PreloadCpu(AssetHandle handle) {
   }
 
   m_cv.notify_all();
-  return asset;
-}
-
-std::shared_ptr<Asset> AssetManagerRuntime::EnsureGpu(AssetHandle handle) {
-  auto asset = PreloadCpu(handle);
-  if (!asset)
-    return nullptr;
-
-  if (asset->IsGpuReady())
-    return asset;
-
-  std::lock_guard<std::mutex> gpuLock(m_gpuMutex);
-
-  if (asset->IsGpuReady())
-    return asset;
-
-  if (!asset->EnsureGpu()) {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_cache.MarkFailed(handle, ImportError::Make(ImportError::Code::Internal,
-                                                 "EnsureGpu failed (see log)"));
-    return nullptr;
-  }
-
-  {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_cache.MarkUploaded(handle);
-  }
-
   return asset;
 }
 

@@ -1,4 +1,5 @@
 #include "engine/assets/importer/texture-atlas/TextureAtlasBuilder.hpp"
+
 #include "engine/utils/Logger.hpp"
 
 #include <glm/glm.hpp>
@@ -35,12 +36,18 @@ std::string ToLowerAscii(std::string_view s) {
 
 std::uint8_t *PixelAt(std::vector<std::uint8_t> &data, int stride, int x,
                       int y) {
-  return data.data() + (static_cast<std::size_t>(y) * stride + x) * 4;
+  return data.data() +
+         (static_cast<std::size_t>(y) * static_cast<std::size_t>(stride) +
+          static_cast<std::size_t>(x)) *
+             4;
 }
 
 const std::uint8_t *PixelAt(const std::vector<std::uint8_t> &data, int stride,
                             int x, int y) {
-  return data.data() + (static_cast<std::size_t>(y) * stride + x) * 4;
+  return data.data() +
+         (static_cast<std::size_t>(y) * static_cast<std::size_t>(stride) +
+          static_cast<std::size_t>(x)) *
+             4;
 }
 
 void Unpack(std::uint32_t c, std::uint8_t out[4]) {
@@ -227,7 +234,8 @@ bool TextureAtlasBuilder::AddFromPixels(const std::string &name, int w, int h,
     return false;
   }
 
-  const std::uint64_t bytes = static_cast<std::uint64_t>(w) * h * 4ull;
+  const std::uint64_t bytes =
+      static_cast<std::uint64_t>(w) * static_cast<std::uint64_t>(h) * 4ull;
   if (bytes > std::numeric_limits<std::size_t>::max())
     return false;
 
@@ -240,7 +248,8 @@ bool TextureAtlasBuilder::AddFromPixels(const std::string &name, int w, int h,
   src.name = name;
   src.width = w;
   src.height = h;
-  src.rgba8.assign(rgba8, rgba8 + static_cast<std::size_t>(w) * h * 4);
+  src.rgba8.assign(rgba8, rgba8 + static_cast<std::size_t>(w) *
+                                      static_cast<std::size_t>(h) * 4);
 
   AddSource(std::move(src));
 
@@ -253,7 +262,7 @@ void TextureAtlasBuilder::AddSource(Source &&src) {
 }
 
 bool TextureAtlasBuilder::AddSolid(const std::string &name, std::uint32_t rgba,
-                                   int size) {
+                                   std::size_t size) {
   if (size < 1 || size > 4096) {
     Logger::Error("[TextureAtlas] invalid solid size: %d", size);
     return false;
@@ -262,14 +271,15 @@ bool TextureAtlasBuilder::AddSolid(const std::string &name, std::uint32_t rgba,
   std::uint8_t c[4];
   Unpack(rgba, c);
 
-  std::vector<std::uint8_t> pixels(static_cast<std::size_t>(size) * size * 4);
-  for (int i = 0; i < size * size; ++i) {
+  std::vector<std::uint8_t> pixels(size * size * 4);
+  for (std::size_t i = 0; i < size * size; ++i) {
     pixels[i * 4 + 0] = c[0];
     pixels[i * 4 + 1] = c[1];
     pixels[i * 4 + 2] = c[2];
     pixels[i * 4 + 3] = c[3];
   }
-  return AddFromPixels(name, size, size, pixels.data());
+  return AddFromPixels(name, static_cast<int>(size), static_cast<int>(size),
+                       pixels.data());
 }
 
 bool TextureAtlasBuilder::AddCheckerboard(const std::string &name, int cells,
@@ -406,7 +416,7 @@ bool TextureAtlasBuilder::Pack(Packed &out, int maxSize) const {
       }
     }
 
-    resources::AtlasRegion region;
+    math::AtlasRegion region;
     region.uvMin = {static_cast<float>(px) / bestSize,
                     static_cast<float>(py) / bestSize};
     region.uvMax = {static_cast<float>(px + s.width) / bestSize,

@@ -1,8 +1,6 @@
 #include "engine/assets/builtin/BuiltinShaders.hpp"
 
 #include "engine/assets/importer/shader/ShaderImportResult.hpp"
-#include "engine/assets/manager/IAssetManager.hpp"
-#include "engine/resources/ShaderAsset.hpp"
 #include "engine/utils/Logger.hpp"
 
 #include <memory>
@@ -56,9 +54,8 @@ std::span<const ShaderDef> ShaderDefs() {
 
 std::string PathOf(std::string_view name) {
   const ShaderDef *def = FindDef(name);
-  if (!def) {
+  if (!def)
     return {};
-  }
   return "@engine/shaders/" + std::string(def->key);
 }
 
@@ -68,7 +65,7 @@ AssetHandle HandleOf(std::string_view name) {
                       : AssetHandle::FromStableString(path);
 }
 
-std::shared_ptr<Asset> CreateAsset(AssetHandle handle, std::string_view name) {
+std::shared_ptr<ImportedAssetData> CreateImportData(std::string_view name) {
   const ShaderDef *def = FindDef(name);
   if (!def) {
     Logger::Error("[BuiltinShaders] unknown shader '%s'",
@@ -86,22 +83,11 @@ std::shared_ptr<Asset> CreateAsset(AssetHandle handle, std::string_view name) {
     return nullptr;
   }
 
-  auto cpu = std::make_shared<ShaderImportResult>();
-  cpu->vertexSource.assign(vert);
-  cpu->fragmentSource.assign(frag);
-  cpu->debugName = "builtin/" + key;
-
-  auto asset = std::make_shared<resources::ShaderAsset>(handle);
-  asset->cpu = std::move(cpu);
-  return asset;
-}
-
-std::shared_ptr<resources::ShaderAsset> AcquireShader(IAssetManager &assets,
-                                                      std::string_view name) {
-  if (auto shader = assets.AcquireByName<resources::ShaderAsset>(name))
-    return shader;
-
-  return assets.Acquire<resources::ShaderAsset>(HandleOf(name));
+  auto data = std::make_shared<ShaderImportResult>();
+  data->vertexSource.assign(vert);
+  data->fragmentSource.assign(frag);
+  data->debugName = "builtin/" + key;
+  return data;
 }
 
 } // namespace engine::asset::builtin

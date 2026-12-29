@@ -7,7 +7,9 @@ layout(location = 3) in float iRotation;
 layout(location = 4) in vec4 iColor;
 layout(location = 5) in vec4 iUVRect; // (minX, minY, maxX, maxY)
 
-uniform mat4 uViewProjection;
+layout(std140, binding = 0) uniform FrameBlock {
+  mat4 uViewProjection;
+};
 
 out vec2 vUV;
 out vec4 vColor;

@@ -28,12 +28,8 @@ struct WindowConfig {
 inline constexpr std::size_t kMaxKeys = 512;
 
 struct WindowEvents {
-  std::function<void(input::Key key, int scancode, input::KeyAction action,
-                     int mods)>
-      onKey;
-  std::function<void(input::MouseButton button, input::KeyAction action,
-                     int mods)>
-      onMouseButton;
+  std::function<void(input::Key key, int scancode, input::KeyAction action, int mods)> onKey;
+  std::function<void(input::MouseButton button, input::KeyAction action, int mods)> onMouseButton;
   std::function<void(double x, double y)> onCursorMove;
   std::function<void(double x, double y)> onScroll;
   std::function<void(int width, int height)> onResize;
@@ -53,8 +49,6 @@ public:
   bool ShouldClose() const;
   void RequestClose();
   void PollEvents();
-  void SwapBuffers();
-  void ClearWindow();
 
   // Info
   Display &GetDisplay() { return m_display; }
@@ -79,10 +73,8 @@ public:
   WindowEvents events;
 
 protected:
-  static void ThunkKey(GLFWwindow *window, int key, int scancode, int action,
-                       int mods);
-  static void ThunkMouseButton(GLFWwindow *window, int button, int action,
-                               int mods);
+  static void ThunkKey(GLFWwindow *window, int key, int scancode, int action, int mods);
+  static void ThunkMouseButton(GLFWwindow *window, int button, int action, int mods);
   static void ThunkCursorPos(GLFWwindow *window, double x, double y);
   static void ThunkScroll(GLFWwindow *window, double x, double y);
   static void ThunkFramebufferResize(GLFWwindow *window, int width, int height);

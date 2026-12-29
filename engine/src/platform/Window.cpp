@@ -1,14 +1,13 @@
 #include "engine/platform/Window.hpp"
+
 #include "engine/input/InputCodes.hpp"
 #include "engine/utils/Logger.hpp"
-#include "glad/gl.h"
 
 #include <GLFW/glfw3.h>
 
 #include <cstdio>
 
-static_assert(engine::platform::kMaxKeys >
-                  static_cast<std::size_t>(GLFW_KEY_LAST),
+static_assert(engine::platform::kMaxKeys > static_cast<std::size_t>(GLFW_KEY_LAST),
               "kMaxKeys too small - raise it in Window.hpp");
 
 namespace {
@@ -18,9 +17,8 @@ void GlfwErrorCallback(int code, const char *desc) {
 }
 
 bool IsWayland() {
-#if defined(GLFW_VERSION_MAJOR) && defined(GLFW_VERSION_MINOR) &&              \
-    (GLFW_VERSION_MAJOR > 3 ||                                                 \
-     (GLFW_VERSION_MAJOR == 3 && GLFW_VERSION_MINOR >= 4))
+#if defined(GLFW_VERSION_MAJOR) && defined(GLFW_VERSION_MINOR) &&                                  \
+    (GLFW_VERSION_MAJOR > 3 || (GLFW_VERSION_MAJOR == 3 && GLFW_VERSION_MINOR >= 4))
   return glfwGetPlatform() == GLFW_PLATFORM_WAYLAND;
 #else
   if (const char *t = std::getenv("XDG_SESSION_TYPE"))
@@ -56,8 +54,7 @@ Window::Window(const WindowConfig &config) : m_Config(config) {
   GLFWmonitor *monitor = glfwGetPrimaryMonitor();
   if (config.monitorIndex >= 0) {
     int count = 0;
-    if (GLFWmonitor **ms = glfwGetMonitors(&count);
-        count > 0 && config.monitorIndex < count) {
+    if (GLFWmonitor **ms = glfwGetMonitors(&count); count > 0 && config.monitorIndex < count) {
       monitor = ms[config.monitorIndex];
     }
   }
@@ -69,12 +66,11 @@ Window::Window(const WindowConfig &config) : m_Config(config) {
     const GLFWvidmode *mode = glfwGetVideoMode(monitor);
     const int fw = mode ? mode->width : m_Config.width;
     const int fh = mode ? mode->height : m_Config.height;
-    m_window =
-        glfwCreateWindow(fw, fh, m_Config.title.c_str(), monitor, nullptr);
+    m_window = glfwCreateWindow(fw, fh, m_Config.title.c_str(), monitor, nullptr);
     m_fullscreen = true;
   } else {
-    m_window = glfwCreateWindow(m_Config.width, m_Config.height,
-                                m_Config.title.c_str(), nullptr, nullptr);
+    m_window =
+        glfwCreateWindow(m_Config.width, m_Config.height, m_Config.title.c_str(), nullptr, nullptr);
     m_fullscreen = false;
   }
 
@@ -125,8 +121,7 @@ void Window::SetFullscreen(bool fullscreen) {
     GLFWmonitor *monitor = glfwGetPrimaryMonitor();
     if (m_Config.monitorIndex >= 0) {
       int count = 0;
-      if (GLFWmonitor **ms = glfwGetMonitors(&count);
-          count > 0 && m_Config.monitorIndex < count) {
+      if (GLFWmonitor **ms = glfwGetMonitors(&count); count > 0 && m_Config.monitorIndex < count) {
         monitor = ms[m_Config.monitorIndex];
       }
     }
@@ -137,15 +132,13 @@ void Window::SetFullscreen(bool fullscreen) {
     if (!mode)
       return;
 
-    glfwSetWindowMonitor(m_window, monitor, 0, 0, mode->width, mode->height,
-                         mode->refreshRate);
+    glfwSetWindowMonitor(m_window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
   } else {
     if (wayland) {
-      glfwSetWindowMonitor(m_window, nullptr, GLFW_DONT_CARE, GLFW_DONT_CARE,
-                           m_savedW, m_savedH, GLFW_DONT_CARE);
+      glfwSetWindowMonitor(m_window, nullptr, GLFW_DONT_CARE, GLFW_DONT_CARE, m_savedW, m_savedH,
+                           GLFW_DONT_CARE);
     }
-    glfwSetWindowMonitor(m_window, nullptr, m_savedX, m_savedY, m_savedW,
-                         m_savedH, GLFW_DONT_CARE);
+    glfwSetWindowMonitor(m_window, nullptr, m_savedX, m_savedY, m_savedW, m_savedH, GLFW_DONT_CARE);
   }
 
   m_fullscreen = fullscreen;
@@ -182,20 +175,11 @@ void Window::RequestClose() { glfwSetWindowShouldClose(m_window, GLFW_TRUE); }
 
 void Window::PollEvents() { glfwPollEvents(); }
 
-void Window::SwapBuffers() { glfwSwapBuffers(m_window); }
-
-void Window::ClearWindow() {
-  glClearColor(0.15f, 0.20f, 0.30f, 1.0f);
-  glClear(GL_COLOR_BUFFER_BIT);
-}
-
 void Window::SetTitle(std::string_view title) {
   glfwSetWindowTitle(m_window, std::string(title).c_str());
 }
 
-Window *Window::Self(GLFWwindow *w) {
-  return static_cast<Window *>(glfwGetWindowUserPointer(w));
-}
+Window *Window::Self(GLFWwindow *w) { return static_cast<Window *>(glfwGetWindowUserPointer(w)); }
 
 void Window::ThunkKey(GLFWwindow *w, int key, int sc, int action, int mods) {
   auto *s = Self(w);
@@ -205,8 +189,7 @@ void Window::ThunkKey(GLFWwindow *w, int key, int sc, int action, int mods) {
   s->m_input.OnGlfwKey(key, action);
 
   if (s->events.onKey)
-    s->events.onKey(input::FromGlfwKey(key), sc, input::FromGlfwAction(action),
-                    mods);
+    s->events.onKey(input::FromGlfwKey(key), sc, input::FromGlfwAction(action), mods);
 }
 
 void Window::ThunkMouseButton(GLFWwindow *w, int b, int a, int m) {
@@ -217,8 +200,7 @@ void Window::ThunkMouseButton(GLFWwindow *w, int b, int a, int m) {
   s->m_input.OnGlfwMouseButton(b, a);
 
   if (s->events.onMouseButton) {
-    s->events.onMouseButton(input::FromGlfwMouseButton(b),
-                            input::FromGlfwAction(a), m);
+    s->events.onMouseButton(input::FromGlfwMouseButton(b), input::FromGlfwAction(a), m);
   }
 }
 

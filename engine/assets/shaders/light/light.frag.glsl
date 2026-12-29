@@ -2,17 +2,6 @@
 
 in vec2 vUV;
 
-uniform mat4 uInViewProjection;
-uniform vec3 uAmbientColor;
-uniform int uPointLightCount;
-uniform int uDirectionalLightCount;
-uniform int uSpotLightCount;
-
-uniform uint uTileCountX;
-uniform uint uTileCountY;
-uniform vec2 uTileWorldSize;
-uniform vec2 uWorldOrigin;
-
 struct PointLight {
   vec4 position;
   vec4 ambient;
@@ -53,6 +42,14 @@ layout(std430, binding = 3) readonly buffer TileOffsets {
 layout(std430, binding = 4) readonly buffer TileIndices {
   uint uTileIndices[];
 };
+layout(std140, binding = 5) uniform LightParams {
+  mat4 uInViewProjection;
+  vec4 uAmbientColor;
+  ivec4 uLightCounts;
+  uvec4 uTileCounts;
+  vec4 uTileWorldSize;
+  vec4 uWorldOrigin;
+};
 
 out vec4 FragColor;
 
@@ -66,22 +63,22 @@ void main() {
   // Reconstruct world position from NDC.
   vec2 world = ReconstructWorld(vUV);
 
-  vec3 light = uAmbientColor;
+  vec3 light = uAmbientColor.rgb;
 
-  for (int i = 0; i < uDirectionalLightCount; ++i) {
+  for (int i = 0; i < uLightCounts.y; ++i) {
     light += uDirectionalLights[i].color.rgb;
   }
 
   // Tile lookup for point lights
-  ivec2 tile = ivec2(floor((world - uWorldOrigin) / uTileWorldSize));
-  tile = clamp(tile, ivec2(0), ivec2(uTileCountX - 1u, uTileCountY - 1u));
-  uint t = uint(tile.y) * uTileCountX + uint(tile.x);
+  ivec2 tile = ivec2(floor((world - uWorldOrigin.xy) / uTileWorldSize.xy));
+  tile = clamp(tile, ivec2(0), ivec2(int(uTileCounts.x) - 1, int(uTileCounts.y) - 1));
+  uint t = uint(tile.y) * uTileCounts.x + uint(tile.x);
   uint start = uTileOffsets[t];
   uint end = uTileOffsets[t + 1u];
 
   for (uint i = start; i < end; ++i) {
     uint li = uTileIndices[i];
-    if (li >= uint(uPointLightCount)) continue;
+    if (li >= uint(uLightCounts.x)) continue;
     PointLight L = uPointLights[li];
     float d = length(L.position.xy - world);
     float att = 1.0 / (L.attenuation.x + L.attenuation.y * d + L.attenuation.z * d * d);
@@ -89,7 +86,7 @@ void main() {
     // light += att * L.diffuse.rgb;
   }
 
-  for (int i = 0; i < uSpotLightCount; ++i) {
+  for (int i = 0; i < uLightCounts.z; ++i) {
     vec2 toFrag = world - uSpotLights[i].position.xy;
     float d = max(length(toFrag), 1e-4);
     vec2 L = toFrag / d;

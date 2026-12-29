@@ -1,7 +1,11 @@
+#include "engine/assets/finalizer/FinalizerRegistry.hpp"
 #include "test_harness.hpp"
 
 #include "engine/assets/importer/ImporterRegistry.hpp"
 #include "engine/assets/manager/AssetManagerEditor.hpp"
+
+#include <GLFW/glfw3.h>
+#include <glad/gl.h>
 
 #include <filesystem>
 #include <fstream>
@@ -51,9 +55,10 @@ void RunAssetManagerEditorTests() {
   }
 
   engine::asset::ImporterRegistry registry;
+  engine::asset::FinalizerRegistry finalizers;
   registry.Register(std::make_unique<FakePngImporter>());
 
-  engine::asset::AssetManagerEditor editor(registry, root);
+  engine::asset::AssetManagerEditor editor(registry, finalizers, root);
 
   const auto handle = editor.ImportAsset("textures/new.png", "new_tex");
   CHECK(!handle.IsNull());

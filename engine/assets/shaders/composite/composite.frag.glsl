@@ -2,9 +2,12 @@
 
 in vec2 vUV;
 
-uniform sampler2D uScene;
-uniform sampler2D uLight;
-uniform int uMode;
+layout(binding = 0) uniform sampler2D uScene;
+layout(binding = 1) uniform sampler2D uLight;
+
+layout(std140, binding = 2) uniform CompositeParams {
+  int uMode;
+};
 
 out vec4 FragColor;
 
