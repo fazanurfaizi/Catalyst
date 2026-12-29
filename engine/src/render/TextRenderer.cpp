@@ -14,8 +14,8 @@
 #include "engine/render/text/Font.hpp"
 #include "engine/render/text/TextLayout.hpp"
 #include "engine/resources/FontAsset.hpp"
-#include "engine/resources/ShaderAsset.hpp"
 #include "engine/utils/Logger.hpp"
+
 #include "glm/ext/matrix_float4x4.hpp"
 
 #include <algorithm>

@@ -33,7 +33,6 @@
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
-#include "imgui_impl_opengl3.h"
 
 #include <algorithm>
 
@@ -149,9 +148,14 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     ImGui::StyleColorsDark();
 
-    ImGui_ImplGlfw_InitForOpenGL(m_window->GlfwHandle(), /*install_cb=*/true);
-    ImGui_ImplOpenGL3_Init("#version 330");
-    m_imguiInited = true;
+    if (!ImGui_ImplGlfw_InitForOther(m_window->GlfwHandle(), /*install_cb=*/true)) {
+      Logger::Error("[core/Game] Failed to initialize ImGui GLFW backend");
+      ImGui::DestroyContext();
+    } else {
+      io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
+      m_renderer->UploadImGuiFontAtlas();
+      m_imguiInited = true;
+    }
   }
 
   Logger::Info("[core/Game] Graphic backend: %s",
@@ -170,16 +174,18 @@ Game::~Game() {
   m_stateManager.Clear(*this);
 
   audio::AudioEngine::Get().Shutdown();
+
+  m_renderer.reset();
+
+  if (m_imguiInited) {
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+    m_imguiInited = false;
+  }
+
   m_assets.reset();
   m_finalizers = {};
   m_mainDevice.reset();
-  // m_window.reset();
-
-  if (m_imguiInited) {
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplGlfw_Shutdown();
-    ImGui::DestroyContext();
-  }
 }
 
 double Game::ElapsedTime() const { return m_clock.ElapsedTime(); }
@@ -327,6 +333,14 @@ bool Game::Run() {
 
     m_stateManager.Render(*this);
 
+    if (m_imguiInited && fb.x > 0 && fb.y > 0) {
+      ImGui_ImplGlfw_NewFrame();
+      ImGui::NewFrame();
+      m_stateManager.OnImGui(*this);
+      ImGui::Render();
+      m_renderer->RenderImGui(*ImGui::GetDrawData(), fb.x, fb.y);
+    }
+
     if (m_debug.showFps) {
       m_fpsAccum += m_clock.DeltaTime();
       m_fpsFrames += 1;
@@ -340,17 +354,6 @@ bool Game::Run() {
         m_fpsAccum = 0.0;
         m_fpsFrames = 0;
       }
-    }
-
-    if (m_imguiInited) {
-      ImGui_ImplOpenGL3_NewFrame();
-      ImGui_ImplGlfw_NewFrame();
-      ImGui::NewFrame();
-
-      m_stateManager.OnImGui(*this);
-
-      ImGui::Render();
-      ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
 
 #ifdef DEBUG

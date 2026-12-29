@@ -2,7 +2,9 @@
 
 #include "engine/assets/core/AssetHandle.hpp"
 #include "engine/math/Color.hpp"
-#include "engine/render/text/TextLayout.hpp"
+#include "engine/render/sprite/SpriteDrawList.hpp"
+#include "engine/render/text/Font.hpp"
+#include "engine/render/text/TextAlignment.hpp"
 #include "engine/resources/FontAsset.hpp"
 #include "glm/ext/matrix_float4x4.hpp"
 

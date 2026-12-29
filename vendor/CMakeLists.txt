@@ -129,7 +129,6 @@ endif()
 # Add the backends the game needs (ImGui's CMake does not build these by default)
 target_sources(imgui PRIVATE
   ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
-  ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
 )
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR}/backends)
 target_link_libraries(imgui PUBLIC glfw glad field_reflection::field_reflection)
