@@ -2,14 +2,15 @@
 
 #include "engine/input/InputSystem.hpp"
 #include "engine/platform/Display.hpp"
+
+#include <glm/glm.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
-
-#include <glm/glm.hpp>
 
 struct GLFWwindow;
 

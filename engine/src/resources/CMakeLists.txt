@@ -18,7 +18,10 @@ target_sources(engine_resources PRIVATE
 target_include_directories(engine_resources PUBLIC ${CMAKE_SOURCE_DIR}/engine/include)
 
 target_link_libraries(engine_resources
-  PUBLIC engine_utils engine_math engine_assets
+  PUBLIC
+    engine_utils
+    engine_math
+    engine_assets
 )
 
 if(CATALYST_WARNING_FLAGS)

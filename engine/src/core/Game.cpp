@@ -2,7 +2,6 @@
 
 #include "engine/assets/core/AssetRecord.hpp"
 #include "engine/resources/finalizer/RegisterResourceFinalizers.hpp"
-#include <cstddef>
 
 #ifdef CATALYST_EDITOR
 #include "engine/assets/manager/AssetManagerEditor.hpp"
@@ -36,16 +35,15 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
-// @NOTE: glfwGetProcAddress for glad loader
-#include <GLFW/glfw3.h>
 #include <algorithm>
-#include <glad/gl.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <memory>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -57,7 +55,7 @@ void WritePpm(const std::filesystem::path &path, int width, int height,
               const std::span<const std::byte> rgba) {
   std::ofstream out(path, std::ios::binary);
   if (!out) {
-    Logger::Error("[Screenshot] could not open '%s'", path.c_str());
+    Logger::Error("[core/Game] Screenshot could not open '%s'", path.c_str());
     return;
   }
 
@@ -82,7 +80,7 @@ void WritePpm(const std::filesystem::path &path, int width, int height,
 
   out.write(reinterpret_cast<const char *>(rgb.data()), static_cast<std::streamsize>(rgb.size()));
   if (!out) {
-    Logger::Error("[Screenshot] failed to write pixel data to '%s'", path.c_str());
+    Logger::Error("[core/Game] Screenshot failed to write pixel data to '%s'", path.c_str());
   }
 }
 
@@ -115,14 +113,8 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
 
   m_window = platform::Window::Create(m_config);
   if (!m_window) {
-    Logger::Error("glfwInit failed");
-    return;
-  }
-
-  if (!gladLoadGL(glfwGetProcAddress)) {
-    Logger::Error("gladLoadGL failed");
-    m_window.reset();
-    return;
+    Logger::Error("[core/Game] Failed to create window: %s", m_config.title.c_str());
+    std::abort();
   }
 
   engine::graphics::DeviceCreateInfo deviceInfo;
@@ -162,7 +154,8 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
     m_imguiInited = true;
   }
 
-  Logger::Info("GL: %s", reinterpret_cast<const char *>(glGetString(GL_VERSION)));
+  Logger::Info("[core/Game] Graphic backend: %s",
+               std::string(m_mainDevice->Info().backendName).c_str());
 
   InitializeComponentSerialization();
 }
@@ -180,6 +173,7 @@ Game::~Game() {
   m_assets.reset();
   m_finalizers = {};
   m_mainDevice.reset();
+  // m_window.reset();
 
   if (m_imguiInited) {
     ImGui_ImplOpenGL3_Shutdown();
@@ -205,30 +199,30 @@ bool Game::IsFullscreen() const { return m_window && m_window->IsFullscreen(); }
 
 bool Game::Run() {
   if (!m_window) {
-    Logger::Error("Game::Run called without a valid window");
+    Logger::Error("[core/Game] Run called without a valid window");
     return false;
   }
 
   if (!m_renderer) {
-    Logger::Error("Game::Run called without a renderer");
+    Logger::Error("[core/Game] Run called without a renderer");
     return false;
   }
 
   if (!audio::AudioEngine::Get().Init()) {
-    Logger::Error("Audio failed to initialiez; continuing without audio");
+    Logger::Error("[core/Game] Audio failed to initialiez; continuing without audio");
   }
 
   asset::AssetModule::RegisterDefaultImporters(m_importerRegistry);
 
   auto configOpt = GameConfigSerializer::Load(m_gameConfigPath);
   if (!configOpt) {
-    Logger::Error("Game::Run: could not load '%s'; running with no assets",
+    Logger::Error("[core/Game] Run could not load '%s'; running with no assets",
                   m_gameConfigPath.c_str());
     m_gameConfig = GameConfig{};
     m_gameConfig.root = std::filesystem::current_path();
   } else {
     m_gameConfig = std::move(*configOpt);
-    Logger::Info("Loaded game config: '%s' (%zu assets, root '%s')",
+    Logger::Info("[core/Game] Loaded game config: '%s' (%zu assets, root '%s')",
                  m_gameConfig.projectName.c_str(), m_gameConfig.assets.size(),
                  m_gameConfig.root.c_str());
   }
@@ -274,7 +268,7 @@ bool Game::Run() {
 
     m_watcher->WatchDirectory(record.handle, parent);
 
-    Logger::Info("[Game] watching '%s' for handle '%s'", parent.c_str(),
+    Logger::Info("[core/Game] watching '%s' for handle '%s'", parent.c_str(),
                  record.name.empty() ? record.path.c_str() : record.name.c_str());
   }
   m_watcher->Start();
@@ -377,7 +371,7 @@ bool Game::Run() {
       std::vector<std::byte> rgba;
       if (m_mainDevice->GetSwapChain().ReadBackCapture(width, height, rgba)) {
         WritePpm(m_screenshotPath, static_cast<int>(width), static_cast<int>(height), rgba);
-        Logger::Info("[Screenshot] '%s' %ux%u frame=%llu drawCalls=%u quads=%u",
+        Logger::Info("[core/Game] Screenshot '%s' %ux%u frame=%llu drawCalls=%u quads=%u",
                      m_screenshotPath.c_str(), width, height,
                      static_cast<unsigned long long>(m_clock.FrameCount()), m_renderer->DrawCalls(),
                      m_renderer->QuadCount());

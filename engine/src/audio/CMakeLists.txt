@@ -8,8 +8,11 @@ target_sources(engine_audio PRIVATE
 target_include_directories(engine_audio PUBLIC ${CMAKE_SOURCE_DIR}/engine/include)
 
 target_link_libraries(engine_audio
-  PUBLIC  engine_utils engine_resources
-  PRIVATE miniaudio
+  PUBLIC
+    engine_utils
+    engine_resources
+  PRIVATE
+    miniaudio
 )
 
 if(CATALYST_WARNING_FLAGS)

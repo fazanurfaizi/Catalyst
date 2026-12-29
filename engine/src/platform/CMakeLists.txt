@@ -8,8 +8,13 @@ target_sources(engine_platform PRIVATE
 target_include_directories(engine_platform PUBLIC ${CMAKE_SOURCE_DIR}/engine/include)
 
 target_link_libraries(engine_platform
-  PUBLIC engine_utils engine_math engine_input glfw
-  PRIVATE glm
+  PUBLIC
+    engine_utils
+    engine_math
+    engine_input
+    glfw
+  PRIVATE
+    glm
 )
 
 target_compile_definitions(engine_platform PUBLIC GLFW_INCLUDE_NONE=1)
