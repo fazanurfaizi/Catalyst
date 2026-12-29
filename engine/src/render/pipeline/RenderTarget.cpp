@@ -4,8 +4,6 @@
 #include "engine/math/Color.hpp"
 #include "engine/utils/Logger.hpp"
 
-#include <glad/gl.h>
-
 namespace engine::render {
 
 RenderTarget::~RenderTarget() { Release(); }
@@ -16,8 +14,7 @@ void RenderTarget::Create(graphics::Device &device, int width, int height) {
     return;
   }
 
-  if (m_device == &device && m_color && m_width == width &&
-      m_height == height) {
+  if (m_device == &device && m_color && m_width == width && m_height == height) {
     return;
   }
 
@@ -44,8 +41,7 @@ void RenderTarget::Rebuild() {
   colorInfo.format = graphics::Format::RGBA16_Float;
   colorInfo.width = static_cast<std::uint32_t>(m_width);
   colorInfo.height = static_cast<std::uint32_t>(m_height);
-  colorInfo.usage =
-      graphics::TextureUsage::ColorAttachment | graphics::TextureUsage::Sampled;
+  colorInfo.usage = graphics::TextureUsage::ColorAttachment | graphics::TextureUsage::Sampled;
   colorInfo.debugName = "RenderTarget.Color";
   m_color = m_device->CreateTexture(colorInfo);
 
@@ -53,8 +49,7 @@ void RenderTarget::Rebuild() {
   depthInfo.format = graphics::Format::D24_Unorm_S8_Uint;
   depthInfo.width = static_cast<std::uint32_t>(m_width);
   depthInfo.height = static_cast<std::uint32_t>(m_height);
-  depthInfo.usage =
-      graphics::TextureUsage::DepthAttachment | graphics::TextureUsage::Sampled;
+  depthInfo.usage = graphics::TextureUsage::DepthAttachment | graphics::TextureUsage::Sampled;
   depthInfo.debugName = "RenderTarget.Depth";
   m_depth = m_device->CreateTexture(depthInfo);
 

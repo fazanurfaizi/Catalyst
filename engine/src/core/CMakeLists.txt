@@ -21,8 +21,6 @@ target_link_libraries(engine_core
     engine_input
     engine_platform
     nlohmann_json::nlohmann_json
-    glad
-    glfw
   PRIVATE
     imgui
 )

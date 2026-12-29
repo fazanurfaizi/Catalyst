@@ -12,6 +12,7 @@
 #include "engine/graphics/gl/gl_swapchain.hpp"
 #include "engine/utils/Logger.hpp"
 
+#include "GLFW/glfw3.h"
 #include "glad/gl.h"
 
 #include <algorithm>
@@ -23,6 +24,12 @@ namespace engine::graphics {
 GLDevice::GLDevice(const DeviceCreateInfo &createInfo)
     : m_nativeWindow(createInfo.nativeWindow),
       m_framesInFlight(std::clamp(createInfo.framesInFlight, 1u, kMaxFramesInFlight)) {
+
+  if (!gladLoadGL(glfwGetProcAddress)) {
+    Logger::Error("gladLoadGL failed");
+    return;
+  }
+
   if (glGetString(GL_VERSION) == nullptr) {
     Logger::Error("[gl/Device] no current OpenGL context; create and make the "
                   "window current first");

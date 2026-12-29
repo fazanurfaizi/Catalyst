@@ -5,8 +5,13 @@ target_sources(engine_editor PRIVATE AssetEditor.cpp)
 target_include_directories(engine_editor PUBLIC ${CMAKE_SOURCE_DIR}/engine/include)
 
 target_link_libraries(engine_editor
-  PUBLIC  engine_utils engine_assets engine_graphics engine_core
-  PRIVATE imgui
+  PUBLIC
+    engine_utils
+    engine_assets
+    engine_graphics
+    engine_core
+  PRIVATE
+    imgui
 )
 
 if(CATALYST_EDITOR)

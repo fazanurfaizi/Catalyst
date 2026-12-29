@@ -42,7 +42,7 @@ std::unique_ptr<Window> Window::Create(const WindowConfig &config) {
 Window::Window(const WindowConfig &config) : m_Config(config) {
   glfwSetErrorCallback(GlfwErrorCallback);
   if (!glfwInit()) {
-    Logger::Error("glfwInit failed");
+    Logger::Error("[platform/Window] glfwInit failed");
     return;
   }
 
