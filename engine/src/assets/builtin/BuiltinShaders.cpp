@@ -36,6 +36,7 @@ constexpr ShaderDef kShaderDefs[] = {
     {kLightShader, "light"},
     {kCompositeShader, "composite"},
     {kTextShader, "text"},
+    {kImGuiShader, "imgui"},
 };
 
 const ShaderDef *FindDef(std::string_view name) {

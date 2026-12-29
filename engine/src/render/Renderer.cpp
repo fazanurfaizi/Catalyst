@@ -27,6 +27,8 @@
 #include "engine/resources/builtin/BuiltinShaderQueries.hpp"
 #include "engine/utils/Logger.hpp"
 
+#include "imgui.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -157,6 +159,9 @@ void Renderer::Init(graphics::Device &device, int width, int height) {
 
   m_textRenderer = std::make_unique<TextRenderer>();
   m_textRenderer->Init(device, *m_frameLayout, *m_textureLayout);
+
+  m_imguiRenderer = std::make_unique<ImGuiRenderer>();
+  m_imguiRenderer->Init(device, *m_frameLayout, *m_textureLayout);
 
   m_fullscreenQuad.Init(device);
 
@@ -312,6 +317,8 @@ void Renderer::EndFrame() {
       m_batch->OnFrameCompleted(frame);
     if (m_textRenderer)
       m_textRenderer->OnFrameCompleted(frame);
+    if (m_imguiRenderer)
+      m_imguiRenderer->OnFrameCompleted(frame);
     m_lightRenderer.OnFrameCompleted(frame);
   }
 }
@@ -482,6 +489,22 @@ void Renderer::RenderLights(scene::Scene &scene) {
 
   m_hasLights = (m_lightBuffer.pointCount > 0 || m_lightBuffer.directionalCount > 0 ||
                  m_lightBuffer.spotCount > 0);
+}
+
+void Renderer::UploadImGuiFontAtlas() {
+  if (!m_imguiRenderer)
+    return;
+  m_imguiRenderer->UploadFontAtlas();
+}
+
+void Renderer::RenderImGui(const ImDrawData &data, int fbWidth, int fbHeight) {
+  if (!m_device || !m_imguiRenderer || !m_imguiPipeline || !m_overlayPass)
+    return;
+
+  auto &cmd = m_device->Cmd();
+  cmd.BeginRenderPass(*m_overlayPass);
+  m_imguiRenderer->Submit(cmd, *m_imguiPipeline, data, fbWidth, fbHeight);
+  cmd.EndRenderPass();
 }
 
 void Renderer::ExecuteSprite() {
@@ -698,6 +721,7 @@ void Renderer::RebuildPipelines() {
   m_compositePipeline.reset();
   m_lightPipeline.reset();
   m_textPipeline.reset();
+  m_imguiPipeline.reset();
 
   graphics::Device &device = *m_device;
 
@@ -809,6 +833,31 @@ void Renderer::RebuildPipelines() {
       m_textPipeline = device.CreatePipeline(info);
     }
   }
+
+  if (m_imguiShader) {
+    if (auto *stages = GetOrCreateShaderStages(*m_imguiShader)) {
+      graphics::PipelineCreateInfo info;
+      info.name = "ImGuiPipeline";
+      info.shaderStages = stages;
+      info.bindGroupLayouts = {m_frameLayout.get(), m_textureLayout.get()};
+      info.vertexInput.strides = {sizeof(ImDrawVert)};
+      info.vertexInput.attributes = {
+          {0, 0, graphics::VertexFormat::Float2,
+           static_cast<std::uint32_t>(offsetof(ImDrawVert, pos)), 0},
+          {1, 0, graphics::VertexFormat::Float2,
+           static_cast<std::uint32_t>(offsetof(ImDrawVert, uv)), 0},
+          {2, 0, graphics::VertexFormat::UByte4_Unorm,
+           static_cast<std::uint32_t>(offsetof(ImDrawVert, col)), 0},
+      };
+      info.inputAssembly.topology = graphics::PrimitiveTopology::TriangleList;
+      info.colorBlend = graphics::ColorBlendState::AlphaBlend();
+      info.depthStencil = graphics::DepthStencilState::TestDisabled();
+      info.rasterization.scissorTest = true;
+      info.colorAttachmentFormats = {graphics::Format::RGBA8_Unorm};
+      info.depthAttachmentFormat = graphics::Format::Undefined;
+      m_imguiPipeline = device.CreatePipeline(info);
+    }
+  }
 }
 
 graphics::ShaderStages *Renderer::GetOrCreateShaderStages(const resources::ShaderAsset &asset) {
@@ -896,6 +945,7 @@ void Renderer::RefreshShaders() {
   m_lightPipeline.reset();
   m_compositePipeline.reset();
   m_textPipeline.reset();
+  m_imguiPipeline.reset();
   m_textureCache.clear();
   m_shaderStages.clear();
   m_shaderSources.clear();
@@ -908,6 +958,7 @@ void Renderer::RefreshShaders() {
   m_lightShader = acquire(asset::builtin::kLightShader);
   m_compositeShader = acquire(asset::builtin::kCompositeShader);
   m_textShader = acquire(asset::builtin::kTextShader);
+  m_imguiShader = acquire(asset::builtin::kImGuiShader);
 
   m_shaderGeneration = m_assets->GetReloadGeneration();
   RebuildPipelines();

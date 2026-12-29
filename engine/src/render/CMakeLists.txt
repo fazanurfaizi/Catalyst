@@ -4,6 +4,7 @@ target_sources(engine_render PRIVATE
   Renderer.cpp
   LightRenderer.cpp
   TextRenderer.cpp
+  ImGuiRenderer.cpp
 
   pipeline/FullscreenQuad.cpp
   pipeline/RenderTarget.cpp
@@ -32,4 +33,5 @@ target_link_libraries(engine_render
     engine_core
   PRIVATE
     glm
+    imgui
 )

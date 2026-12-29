@@ -13,7 +13,7 @@ layout(location = 0) in vec2 aPos;
 // uniform mat4 uProjection;
 // uniform mat3 uNormalMatrix;
 
-out vec2 vUV;
+layout(location = 0) out vec2 vUV;
 
 void main() {
   // vec4 worldPos = uModel * vec4(aPos, 1.0);

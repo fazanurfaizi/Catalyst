@@ -2,6 +2,7 @@
 
 #include "engine/graphics/Device.hpp"
 #include "engine/utils/Logger.hpp"
+
 #include <limits>
 
 namespace engine::render {

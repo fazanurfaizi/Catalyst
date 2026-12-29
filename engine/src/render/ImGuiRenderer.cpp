@@ -1,0 +1,298 @@
+#include "engine/render/ImGuiRenderer.hpp"
+
+#include "engine/graphics/BindGroup.hpp"
+#include "engine/graphics/BindGroupLayout.hpp"
+#include "engine/graphics/CommandList.hpp"
+#include "engine/graphics/Device.hpp"
+#include "engine/graphics/Enums.hpp"
+#include "engine/graphics/Pipeline.hpp"
+#include "engine/graphics/RingBuffer.hpp"
+#include "engine/graphics/RingBufferRange.hpp"
+#include "engine/graphics/Sampler.hpp"
+#include "engine/graphics/Texture.hpp"
+#include "engine/render/text/Font.hpp"
+#include "engine/utils/Logger.hpp"
+
+#include "glm/ext/matrix_clip_space.hpp"
+#include "imgui.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <span>
+#include <vector>
+
+namespace engine::render {
+
+namespace {
+[[nodiscard]] std::size_t AlignUp(std::size_t value, std::size_t alignment) {
+  if (alignment <= 1) {
+    return value;
+  }
+  return ((value + alignment - 1) / alignment) * alignment;
+}
+} // namespace
+
+ImGuiRenderer::ImGuiRenderer() = default;
+
+ImGuiRenderer::~ImGuiRenderer() { Release(); }
+
+void ImGuiRenderer::Init(graphics::Device &device,
+                         const graphics::BindGroupLayout &projectionLayout,
+                         const graphics::BindGroupLayout &textureLayout) {
+  Release();
+
+  m_device = &device;
+  m_projectionLayout = &projectionLayout;
+  m_textureLayout = &textureLayout;
+
+  const std::uint32_t framesInFlight = std::max<std::uint32_t>(1, device.FramesInFlight());
+  const std::uint32_t alignment = std::max<std::uint32_t>(1, device.Info().uniformBufferAlignment);
+
+  graphics::RingBufferCreateInfo ringInfo;
+  ringInfo.size = framesInFlight * (sizeof(glm::mat4) + alignment);
+  ringInfo.usage = graphics::BufferUsage::Uniform | graphics::BufferUsage::CpuWritable;
+  ringInfo.debugName = "ImGuiProjectionRing";
+  m_projectionRing = std::make_unique<graphics::RingBuffer>(device, ringInfo);
+
+  graphics::BindGroupCreateInfo groupInfo;
+  groupInfo.layout = m_projectionLayout;
+  groupInfo.debugName = "ImGuiProjectionGroup";
+  groupInfo.entries.push_back(
+      {0, &m_projectionRing->GetBuffer(), 0, sizeof(glm::mat4), nullptr, nullptr});
+  m_projectionGroup = device.CreateBindGroup(groupInfo);
+
+  m_fontTexture.reset();
+  m_fontGroup.reset();
+
+  const std::size_t vertexBytes = kMaxVerticesPerFrame * sizeof(ImDrawVert);
+  const std::size_t indexBytes = kMaxIndicesPerFrame * sizeof(ImDrawIdx);
+  const std::size_t alignedVertexBytes = AlignUp(vertexBytes, alignment);
+  const std::size_t alignedIndexBytes = AlignUp(indexBytes, alignment);
+  const std::size_t perFrameBytes = alignedVertexBytes + alignedIndexBytes;
+
+  graphics::RingBufferCreateInfo geometryInfo;
+  geometryInfo.debugName = "ImGuiGeometryRing";
+  geometryInfo.size = framesInFlight * (perFrameBytes + alignment);
+  geometryInfo.usage = graphics::BufferUsage::Vertex | graphics::BufferUsage::Index |
+                       graphics::BufferUsage::CpuWritable;
+  m_geometryRing = std::make_unique<graphics::RingBuffer>(device, geometryInfo);
+}
+
+void ImGuiRenderer::UploadFontAtlas() {
+  if (!m_device || !m_textureLayout) {
+    Logger::Error("[render/ImGuiRenderer] UploadFontAtlas called before Init");
+    return;
+  }
+
+  if (m_fontGroup != nullptr)
+    return;
+
+  if (ImGui::GetCurrentContext() == nullptr) {
+    Logger::Error("[render/ImGuiRenderer] ImGui context required before font atlas upload");
+    return;
+  }
+
+  ImGuiIO &io = ImGui::GetIO();
+  if (io.Fonts == nullptr) {
+    Logger::Error("[render/ImGuiRenderer] ImGui IO fonts are unavailable");
+    return;
+  }
+
+  unsigned char *pixels = nullptr;
+  int width = 0;
+  int height = 0;
+
+  ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+  if (pixels == nullptr || width <= 0 || height <= 0) {
+    Logger::Error("[render/ImGuiRenderer] ImGui font atlas build failed");
+    return;
+  }
+
+  m_fontGroup.reset();
+  m_fontTexture.reset();
+
+  m_fontTexture = std::make_unique<Texture>();
+  m_fontTexture->Upload(*m_device, width, height, resources::ImageFormat::RGBA8, pixels,
+                        /*generateMipmaps=*/false);
+  if (!m_fontTexture->IsValid()) {
+    Logger::Error("[render/ImGuiRenderer] ImGui font atlas upload failed");
+    return;
+  }
+
+  graphics::BindGroupCreateInfo groupInfo;
+  groupInfo.debugName = "ImGuiFontGroup";
+  groupInfo.layout = m_textureLayout;
+  groupInfo.entries.push_back(
+      {0, nullptr, 0, 0, m_fontTexture->GetTexture(), m_fontTexture->GetSampler()});
+  m_fontGroup = m_device->CreateBindGroup(groupInfo);
+
+  io.Fonts->SetTexID(static_cast<ImTextureID>(1));
+  io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
+}
+
+std::uint32_t ImGuiRenderer::AcquireProjectionOffset(const glm::mat4 &projection) {
+  if (!m_device || !m_projectionRing) {
+    Logger::Error("[render/ImGuiRenderer] ImGui projection ring is not initialized");
+    std::abort();
+  }
+  const std::uint32_t alignment =
+      std::max<std::uint32_t>(1, m_device->Info().uniformBufferAlignment);
+  graphics::RingBufferRange range = m_projectionRing->Acquire(sizeof(glm::mat4), alignment);
+  if (range.Span().size() < sizeof(glm::mat4)) {
+    Logger::Error("[render/ImGuiRenderer] ImGui projection ring slice too small");
+    std::abort();
+  }
+
+  std::memcpy(range.Span().data(), &projection, sizeof(glm::mat4));
+  return static_cast<std::uint32_t>(range.Offset());
+}
+
+void ImGuiRenderer::Submit(graphics::CommandList &cmd, const graphics::Pipeline &pipeline,
+                           const ImDrawData &drawData, int fbWidth, int fbHeight) {
+  if (!m_device || !m_projectionGroup || !m_geometryRing)
+    return;
+  if (fbWidth <= 0 || fbHeight <= 0)
+    return;
+  if (!drawData.Valid || drawData.CmdListsCount <= 0)
+    return;
+  if (drawData.TotalVtxCount <= 0 || drawData.TotalIdxCount <= 0)
+    return;
+
+  if (!m_fontGroup)
+    UploadFontAtlas();
+  if (!m_fontGroup)
+    return;
+
+  const float L = drawData.DisplayPos.x;
+  const float R = drawData.DisplayPos.x + drawData.DisplaySize.x;
+  const float B = drawData.DisplayPos.y + drawData.DisplaySize.y;
+  const float T = drawData.DisplayPos.y;
+  const glm::mat4 projection = glm::ortho(L, R, B, T, -1.0f, 1.0f);
+
+  const std::uint32_t projectionOffset = AcquireProjectionOffset(projection);
+
+  if (drawData.TotalVtxCount > kMaxVerticesPerFrame ||
+      drawData.TotalIdxCount > kMaxIndicesPerFrame) {
+    Logger::Error("[render/ImGuiRenderer] ImGui geometry budget exceeded: %dx%d",
+                  drawData.TotalVtxCount, drawData.TotalIdxCount);
+    std::abort();
+  }
+
+  const std::size_t vertexBytesNeeded = drawData.TotalVtxCount * sizeof(ImDrawVert);
+  const std::size_t indexBytesNeeded = drawData.TotalIdxCount * sizeof(ImDrawIdx);
+  const std::uint32_t alignment =
+      std::max<std::uint32_t>(1, m_device->Info().uniformBufferAlignment);
+  const std::size_t alignedVertexBytes = AlignUp(vertexBytesNeeded, alignment);
+  const std::size_t sliceBytes = alignedVertexBytes + indexBytesNeeded;
+
+  const graphics::RingBufferRange slice = m_geometryRing->Acquire(sliceBytes, alignment);
+  if (slice.Span().size() < sliceBytes) {
+    Logger::Error("[render/ImGuiRenderer] ImGui geometry ring slice overflow");
+    std::abort();
+  }
+
+  const std::size_t sliceOffset = slice.Offset();
+  std::byte *vertexDst = slice.Span().data();
+  std::byte *indexDst = vertexDst + alignedVertexBytes;
+
+  std::vector<std::uint32_t> listVertexBase(drawData.CmdListsCount);
+  std::vector<std::uint32_t> listIndexBase(drawData.CmdListsCount);
+
+  int runningVtx = 0;
+  int runningIdx = 0;
+
+  for (int i = 0; i < drawData.CmdListsCount; ++i) {
+    ImDrawList *list = drawData.CmdLists[i];
+    listVertexBase[i] = static_cast<std::uint32_t>(runningVtx);
+    listIndexBase[i] = static_cast<std::uint32_t>(runningIdx);
+    int vtxCount = list->VtxBuffer.Size;
+    int idxCount = list->IdxBuffer.Size;
+    std::memcpy(vertexDst + runningVtx * sizeof(ImDrawVert), list->VtxBuffer.Data,
+                vtxCount * sizeof(ImDrawVert));
+    std::memcpy(indexDst + runningIdx * sizeof(ImDrawIdx), list->IdxBuffer.Data,
+                idxCount * sizeof(ImDrawIdx));
+    runningVtx += vtxCount;
+    runningIdx += idxCount;
+  }
+
+  auto indexFormat =
+      (sizeof(ImDrawIdx) == 2) ? graphics::IndexFormat::UInt16 : graphics::IndexFormat::UInt32;
+
+  cmd.SetPipeline(pipeline);
+  cmd.SetBindGroup(0, *m_projectionGroup, std::span<const std::uint32_t>(&projectionOffset, 1));
+  cmd.SetBindGroup(1, *m_fontGroup);
+  cmd.SetVertexBuffer(0, m_geometryRing->GetBuffer(), sliceOffset);
+  cmd.SetIndexBuffer(m_geometryRing->GetBuffer(), indexFormat, sliceOffset + alignedVertexBytes);
+
+  const ImVec2 clipOff = drawData.DisplayPos;
+  const ImVec2 clipScale = drawData.FramebufferScale;
+
+  for (int i = 0; i < drawData.CmdListsCount; ++i) {
+    ImDrawList *list = drawData.CmdLists[i];
+
+    for (const ImDrawCmd &imCmd : list->CmdBuffer) {
+      if (imCmd.UserCallback != nullptr) {
+        imCmd.UserCallback(list, &imCmd);
+        continue;
+      }
+      if (imCmd.ElemCount == 0) {
+        continue;
+      }
+
+      // ClipRect is in display coordinates. Translate by DisplayPos, clamp to the framebuffer,
+      // scale to pixels, then flip Y for the GL/VK bottom-left scissor origin.
+      float minX = (imCmd.ClipRect.x - clipOff.x) * clipScale.x;
+      float minY = (imCmd.ClipRect.y - clipOff.y) * clipScale.y;
+      float maxX = (imCmd.ClipRect.z - clipOff.x) * clipScale.x;
+      float maxY = (imCmd.ClipRect.w - clipOff.y) * clipScale.y;
+
+      minX = std::clamp(minX, 0.0f, static_cast<float>(fbWidth));
+      maxX = std::clamp(maxX, 0.0f, static_cast<float>(fbWidth));
+      minY = std::clamp(minY, 0.0f, static_cast<float>(fbHeight));
+      maxY = std::clamp(maxY, 0.0f, static_cast<float>(fbHeight));
+
+      if (maxX <= minX || maxY <= minY)
+        continue;
+
+      const int x = static_cast<int>(std::floor(minX));
+      const int y = static_cast<int>(std::floor(minY));
+      const int x1 = static_cast<int>(std::floor(maxX));
+      const int y1 = static_cast<int>(std::floor(maxY));
+      const int scissorW = x1 - x;
+      const int scissorH = y1 - y;
+      if (scissorW <= 0 || scissorH <= 0)
+        continue;
+
+      cmd.SetScissor(x, fbHeight - (y + scissorH), static_cast<std::uint32_t>(scissorW),
+                     static_cast<std::uint32_t>(scissorH));
+
+      std::uint32_t firstIndex = listIndexBase[i] + imCmd.IdxOffset;
+      std::uint32_t baseVertex = listVertexBase[i] + imCmd.VtxOffset;
+      cmd.DrawIndexed(imCmd.ElemCount, firstIndex, baseVertex);
+    }
+  }
+}
+
+void ImGuiRenderer::OnFrameCompleted(std::uint64_t frameIndex) {
+  if (m_projectionRing)
+    m_projectionRing->OnFrameCompleted(frameIndex);
+  if (m_geometryRing)
+    m_geometryRing->OnFrameCompleted(frameIndex);
+}
+
+void ImGuiRenderer::Release() {
+  m_fontGroup.reset();
+  m_fontTexture.reset();
+  m_projectionGroup.reset();
+  m_projectionRing.reset();
+  m_geometryRing.reset();
+  m_device = nullptr;
+  m_projectionLayout = nullptr;
+  m_textureLayout = nullptr;
+}
+
+} // namespace engine::render

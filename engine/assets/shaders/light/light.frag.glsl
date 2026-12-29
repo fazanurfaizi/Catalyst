@@ -1,6 +1,6 @@
 #version 450 core
 
-in vec2 vUV;
+layout(location = 0) in vec2 vUV;
 
 struct PointLight {
   vec4 position;
@@ -51,7 +51,7 @@ layout(std140, binding = 5) uniform LightParams {
   vec4 uWorldOrigin;
 };
 
-out vec4 FragColor;
+layout(location = 0) out vec4 FragColor;
 
 vec2 ReconstructWorld(vec2 uv) {
   vec4 ndc = vec4(uv * 2.0 - 1.0, 0.0, 1.0);

@@ -3,6 +3,7 @@
 #include "engine/assets/manager/IAssetManager.hpp"
 #include "engine/math/Camera.hpp"
 #include "engine/math/Color.hpp"
+#include "engine/render/ImGuiRenderer.hpp"
 #include "engine/render/LightRenderer.hpp"
 #include "engine/render/TextRenderer.hpp"
 #include "engine/render/lighting/LightBuffer.hpp"
@@ -64,6 +65,9 @@ public:
   void RenderLights(scene::Scene &scene);
   // void RenderCollision();
   // void RenderPhysics();
+  // Builds/upload the ImGui font atlas. Call before the first ImGui::NewFrame().
+  void UploadImGuiFontAtlas();
+  void RenderImGui(const ImDrawData &data, int fbWidth, int fbHeight);
 
   void Draw(const glm::vec2 &position, const glm::vec2 &scale, float rotation,
             const math::Color color, const Texture *texture, const glm::vec2 &uvMin = {0, 0},
@@ -124,6 +128,7 @@ private:
   std::unique_ptr<graphics::Pipeline> m_lightPipeline;
   std::unique_ptr<graphics::Pipeline> m_compositePipeline;
   std::unique_ptr<graphics::Pipeline> m_textPipeline;
+  std::unique_ptr<graphics::Pipeline> m_imguiPipeline;
 
   std::unique_ptr<graphics::Sampler> m_rtSampler;
   std::unique_ptr<graphics::RenderPass> m_defaultPass;
@@ -141,12 +146,15 @@ private:
   std::shared_ptr<resources::ShaderAsset> m_lightShader;
   std::shared_ptr<resources::ShaderAsset> m_compositeShader;
   std::shared_ptr<resources::ShaderAsset> m_textShader;
+  std::shared_ptr<resources::ShaderAsset> m_imguiShader;
 
   asset::IAssetManager *m_assets = nullptr;
   std::uint64_t m_shaderGeneration = 0;
 
   std::unique_ptr<SpriteBatch> m_batch;
   std::unique_ptr<TextRenderer> m_textRenderer;
+  std::unique_ptr<ImGuiRenderer> m_imguiRenderer;
+
   SpriteDrawList m_drawList;
   RenderPipeline m_pipeline;
 

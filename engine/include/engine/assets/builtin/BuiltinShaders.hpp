@@ -22,6 +22,7 @@ inline constexpr std::string_view kSpriteShader = "shader_sprite";
 inline constexpr std::string_view kLightShader = "shader_light";
 inline constexpr std::string_view kCompositeShader = "shader_composite";
 inline constexpr std::string_view kTextShader = "shader_text";
+inline constexpr std::string_view kImGuiShader = "shader_imgui";
 
 struct ShaderDef {
   std::string_view name;
