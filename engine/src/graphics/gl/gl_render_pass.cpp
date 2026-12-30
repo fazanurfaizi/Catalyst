@@ -53,11 +53,9 @@ constexpr std::size_t kMaxColorAttachments = 8;
 
 } // namespace
 
-RenderPassImpl::RenderPassImpl(Device &device,
-                               const RenderPassDescription &description)
+RenderPassImpl::RenderPassImpl(Device &device, const RenderPassDescription &description)
     : m_device(device), m_description(description) {
-  assert(!description.colors.empty() ||
-         description.depth.load != LoadAction::DontCare);
+  assert(!description.colors.empty() || description.depth.load != LoadAction::DontCare);
   assert(description.colors.size() <= kMaxColorAttachments);
 
   if (IsDefaultFramebuffer(description)) {
@@ -66,8 +64,7 @@ RenderPassImpl::RenderPassImpl(Device &device,
 
   if (description.width == 0 || description.height == 0) {
     Logger::Error("[gl/RenderPass] render pass '%s' has a zero extent (%dx%d)",
-                  description.debugName != nullptr ? description.debugName
-                                                   : "<unnamed>",
+                  description.debugName != nullptr ? description.debugName : "<unnamed>",
                   description.width, description.height);
     std::abort();
   }
@@ -80,15 +77,12 @@ RenderPassImpl::RenderPassImpl(Device &device,
   for (std::size_t i = 0; i < description.colors.size(); ++i) {
     const ColorAttachment &attachment = description.colors[i];
     if (attachment.texture == nullptr) {
-      Logger::Error(
-          "[gl/RenderPass] render pass '%s' mixes the swapchain image "
-          "with texture attachments",
-          description.debugName != nullptr ? description.debugName
-                                           : "<unnamed>");
+      Logger::Error("[gl/RenderPass] render pass '%s' mixes the swapchain image "
+                    "with texture attachments",
+                    description.debugName != nullptr ? description.debugName : "<unnamed>");
       std::abort();
     }
-    glNamedFramebufferTexture(fbo, ToGlColorAttachment(i),
-                              GlNameOf(attachment.texture), 0);
+    glNamedFramebufferTexture(fbo, ToGlColorAttachment(i), GlNameOf(attachment.texture), 0);
     drawBuffers[i] = ToGlColorAttachment(i);
   }
 
@@ -96,14 +90,13 @@ RenderPassImpl::RenderPassImpl(Device &device,
     const GLenum none = GL_NONE;
     glNamedFramebufferDrawBuffers(fbo, 1, &none);
   } else {
-    glNamedFramebufferDrawBuffers(
-        fbo, static_cast<GLsizei>(description.colors.size()),
-        drawBuffers.data());
+    glNamedFramebufferDrawBuffers(fbo, static_cast<GLsizei>(description.colors.size()),
+                                  drawBuffers.data());
   }
 
   if (description.depth.texture != nullptr) {
-    glNamedFramebufferTexture(fbo, GL_DEPTH_STENCIL_ATTACHMENT,
-                              GlNameOf(description.depth.texture), 0);
+    glNamedFramebufferTexture(fbo, GL_DEPTH_STENCIL_ATTACHMENT, GlNameOf(description.depth.texture),
+                              0);
   } else if (description.depth.load != LoadAction::DontCare ||
              description.depth.store != StoreAction::DontCare) {
     GLuint renderbuffer = 0;
@@ -112,30 +105,30 @@ RenderPassImpl::RenderPassImpl(Device &device,
     glNamedRenderbufferStorage(renderbuffer, GL_DEPTH24_STENCIL8,
                                static_cast<GLsizei>(description.width),
                                static_cast<GLsizei>(description.height));
-    glNamedFramebufferRenderbuffer(fbo, GL_DEPTH_STENCIL_ATTACHMENT,
-                                   GL_RENDERBUFFER, renderbuffer);
+    glNamedFramebufferRenderbuffer(fbo, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, renderbuffer);
   }
 
   const GLenum status = glCheckNamedFramebufferStatus(fbo, GL_FRAMEBUFFER);
   if (status != GL_FRAMEBUFFER_COMPLETE) {
     Logger::Error("[gl/RenderPass] framebuffer for render pass '%s' is "
                   "incomplete: %s (0x%04x)",
-                  description.debugName != nullptr ? description.debugName
-                                                   : "<unnamed>",
+                  description.debugName != nullptr ? description.debugName : "<unnamed>",
                   GlStatusName(status), static_cast<unsigned>(status));
     std::abort();
   }
 }
 
-void RenderPassImpl::Begin(
-    [[__maybe_unused__]] CommandList &commandList) const {
+void RenderPassImpl::Begin([[__maybe_unused__]] CommandList &commandList) const {
   const RenderPassDescription &description = m_description;
 
   glBindFramebuffer(GL_FRAMEBUFFER, m_fbo.GlName());
-  glViewport(static_cast<GLint>(description.x),
-             static_cast<GLint>(description.y),
-             static_cast<GLsizei>(description.width),
-             static_cast<GLsizei>(description.height));
+  glViewport(static_cast<GLint>(description.x), static_cast<GLint>(description.y),
+             static_cast<GLsizei>(description.width), static_cast<GLsizei>(description.height));
+
+  glDisable(GL_SCISSOR_TEST);
+  glDisable(GL_STENCIL_TEST);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+  glDepthMask(GL_TRUE);
 
   for (std::size_t i = 0; i < description.colors.size(); ++i) {
     const ColorAttachment &attachment = description.colors[i];
@@ -152,8 +145,7 @@ void RenderPassImpl::Begin(
   }
 
   if (description.depth.load == LoadAction::Clear) {
-    glClearBufferfi(GL_DEPTH_STENCIL, 0,
-                    static_cast<GLfloat>(description.depth.clearDepth),
+    glClearBufferfi(GL_DEPTH_STENCIL, 0, static_cast<GLfloat>(description.depth.clearDepth),
                     static_cast<GLint>(description.depth.clearStencil));
   }
 }
@@ -176,22 +168,18 @@ void RenderPassImpl::End([[__maybe_unused__]] CommandList &commandList) const {
     glInvalidateNamedFramebufferData(m_fbo.GlName(), count, discarded.data());
   }
 
-  if (m_description.depth.store == StoreAction::DontCare &&
-      HasDepthAttachment()) {
+  if (m_description.depth.store == StoreAction::DontCare && HasDepthAttachment()) {
     const GLenum depth = GL_DEPTH_STENCIL_ATTACHMENT;
     glInvalidateNamedFramebufferData(m_fbo.GlName(), 1, &depth);
   }
 }
 
-bool RenderPassImpl::IsDefaultFramebuffer(
-    const RenderPassDescription &description) {
-  return description.colors.size() == 1 &&
-         description.colors[0].texture == nullptr;
+bool RenderPassImpl::IsDefaultFramebuffer(const RenderPassDescription &description) {
+  return description.colors.size() == 1 && description.colors[0].texture == nullptr;
 }
 
 bool RenderPassImpl::HasDepthAttachment() const {
-  return m_description.depth.texture != nullptr ||
-         m_depthRenderbuffer.GlName() != 0;
+  return m_description.depth.texture != nullptr || m_depthRenderbuffer.GlName() != 0;
 }
 
 } // namespace engine::graphics

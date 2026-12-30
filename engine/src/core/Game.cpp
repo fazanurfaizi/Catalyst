@@ -118,7 +118,7 @@ Game::Game(const platform::WindowConfig &config, const DebugConfig &debug,
 
   engine::graphics::DeviceCreateInfo deviceInfo;
   deviceInfo.nativeWindow = m_window->GlfwHandle();
-  deviceInfo.framesInFlight = 2;
+  deviceInfo.framesInFlight = std::clamp(m_debug.framesInFlight, 1u, 3u);
   deviceInfo.vsync = m_config.vsync;
   m_mainDevice = engine::graphics::Device::Create(deviceInfo);
 
@@ -311,13 +311,13 @@ bool Game::Run() {
 
     const auto fb = m_window->GetDisplay().FramebufferSize();
 
-    if (!m_mainDevice->BeginFrame()) {
-      continue;
-    }
-
     if (fb.x > 0 && fb.y > 0 && (fb.x != m_renderer->Width() || fb.y != m_renderer->Height())) {
       m_mainDevice->WaitIdle();
       m_renderer->Resize(fb.x, fb.y);
+    }
+
+    if (!m_mainDevice->BeginFrame()) {
+      continue;
     }
 
     m_clock.Tick();

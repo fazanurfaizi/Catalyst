@@ -16,6 +16,9 @@
 #include "glad/gl.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <string>
 
@@ -85,6 +88,7 @@ bool GLDevice::BeginFrame() {
   }
 
   WaitForFrameSlot(m_frameIndex);
+
   m_commandList->Reset();
   return true;
 }
@@ -94,11 +98,19 @@ void GLDevice::EndFrame() {
 
   const std::size_t slot =
       static_cast<std::size_t>(m_frameIndex % static_cast<std::uint64_t>(m_framesInFlight));
+
   if (m_frameFences[slot] != nullptr) {
-    glDeleteSync(m_frameFences[slot]);
-    m_frameFences[slot] = nullptr;
+    Logger::Warn("[gl/Device] Stale fence in slot %zu at EndFrame; waiting", slot);
+    WaitForFrameSlot(m_frameIndex);
   }
-  m_frameFences[slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+
+  GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (fence == nullptr) {
+    Logger::Error("[gl/Device] glFenceSync failed");
+    std::abort();
+  }
+
+  m_frameFences[slot] = fence;
   glFlush();
 
   ++m_frameIndex;
@@ -107,8 +119,10 @@ void GLDevice::EndFrame() {
 void GLDevice::WaitIdle() {
   glFinish();
   for (auto &fence : m_frameFences) {
-    glDeleteSync(fence);
-    fence = nullptr;
+    if (fence != nullptr) {
+      glDeleteSync(fence);
+      fence = nullptr;
+    }
   }
 }
 
@@ -117,12 +131,30 @@ CommandList &GLDevice::Cmd() { return *m_commandList; }
 void GLDevice::WaitForFrameSlot(std::uint64_t frameIndex) {
   const std::size_t slot =
       static_cast<std::size_t>(frameIndex % static_cast<std::uint64_t>(m_framesInFlight));
-  auto &fence = m_frameFences[slot];
-  if (fence != nullptr) {
-    glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, GL_TIMEOUT_IGNORED);
-    glDeleteSync(fence);
-    fence = nullptr;
+  GLsync &fence = m_frameFences[slot];
+  if (fence == nullptr) {
+    return;
   }
+
+  constexpr GLuint64 kTimeoutNs = 1'000'000'000ull;
+  constexpr int kMaxAttempts = 3;
+  for (int attempt = 0; attempt < kMaxAttempts; ++attempt) {
+    const GLenum result = glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, kTimeoutNs);
+    if (result == GL_ALREADY_SIGNALED || result == GL_CONDITION_SATISFIED) {
+      glDeleteSync(fence);
+      fence = nullptr;
+      return;
+    }
+    if (result == GL_TIMEOUT_EXPIRED) {
+      continue;
+    }
+    Logger::Error("[gl/Device] glClientWaitSync failed (0x%04x)", result);
+    break;
+  }
+
+  Logger::Error("[gl/Device] fence wait timed out for frame %llu slot %zu",
+                static_cast<unsigned long long>(frameIndex), slot);
+  std::abort();
 }
 
 std::unique_ptr<SwapChain> GLDevice::CreateSwapChain(void *nativeWindow) {

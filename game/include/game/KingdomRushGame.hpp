@@ -15,22 +15,25 @@
 
 class KingdomRushGame final : public engine::core::Game {
 public:
-  KingdomRushGame(std::string startState = "menu")
-      : engine::core::Game([&startState] {
-          engine::platform::WindowConfig cfg;
-          cfg.title = "Kingdom Rush Frontiers";
-          if (startState == "case_a" || startState == "case_b" || startState == "case_c" ||
-              startState == "case_d") {
-            cfg.width = 320;
-            cfg.height = 180;
-            cfg.fullscreen = false;
-            cfg.resizable = false;
-            cfg.vsync = false;
-          } else {
-            cfg.fullscreen = true;
-          }
-          return cfg;
-        }()),
+  KingdomRushGame(std::string startState = "menu",
+                  const engine::core::DebugConfig &debug = {})
+      : engine::core::Game(
+            [&startState] {
+              engine::platform::WindowConfig cfg;
+              cfg.title = "Kingdom Rush Frontiers";
+              if (startState == "case_a" || startState == "case_b" || startState == "case_c" ||
+                  startState == "case_d") {
+                cfg.width = 320;
+                cfg.height = 180;
+                cfg.fullscreen = false;
+                cfg.resizable = false;
+                cfg.vsync = false;
+              } else {
+                cfg.fullscreen = true;
+              }
+              return cfg;
+            }(),
+            debug),
         m_startState(std::move(startState)) {}
 
 protected:

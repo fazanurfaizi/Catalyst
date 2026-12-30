@@ -33,6 +33,7 @@ namespace engine::core {
 struct DebugConfig {
   bool enableImGui = true;
   bool showFps = true;
+  std::uint32_t framesInFlight = 2;
 };
 
 class Game {
