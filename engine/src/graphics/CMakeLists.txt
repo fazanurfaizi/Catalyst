@@ -37,7 +37,6 @@ if(CATALYST_RHI_BACKEND STREQUAL "opengl")
   target_compile_definitions(engine_graphics PRIVATE CATALYST_RHI_GL=1)
   target_link_libraries(engine_graphics
     PUBLIC
-      engine_core
       engine_math
     PRIVATE
       glad

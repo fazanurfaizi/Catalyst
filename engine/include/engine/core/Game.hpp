@@ -20,8 +20,6 @@
 
 #include <glm/glm.hpp>
 
-struct GLFWwindow;
-
 namespace engine::render {
 class Renderer;
 }
@@ -35,6 +33,7 @@ namespace engine::core {
 struct DebugConfig {
   bool enableImGui = true;
   bool showFps = true;
+  std::uint32_t framesInFlight = 2;
 };
 
 class Game {
@@ -146,12 +145,6 @@ private:
   std::uint64_t m_screenshotFrame{0};
   bool m_screenshotRequested{false};
 #endif // !DEBUG
-
-  static void ThunkKey(GLFWwindow *window, int key, int scancode, int action, int mods);
-  static void ThunkMouseButton(GLFWwindow *window, int button, int action, int mods);
-  static void ThunkCursorPos(GLFWwindow *window, double x, double y);
-  static void ThunkScroll(GLFWwindow *window, double x, double y);
-  static void ThunkFramebufferSize(GLFWwindow *window, int width, int height);
 };
 
 } // namespace engine::core
