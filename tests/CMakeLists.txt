@@ -1,3 +1,17 @@
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+add_executable(rhi_public_headers_check
+  rhi/test_public_rhi_headers.cpp
+)
+
+target_link_libraries(rhi_public_headers_check PRIVATE
+  engine_graphics
+)
+
+if(CATALYST_WARNING_FLAGS)
+  target_compile_options(rhi_public_headers_check PRIVATE ${CATALYST_WARNING_FLAGS})
+endif()
+
 add_executable(engine_tests
   test_main.cpp
   asset/test_atomic_file_writer.cpp
@@ -58,3 +72,7 @@ endif()
 
 add_test(NAME engine_tests COMMAND engine_tests)
 add_test(NAME golden_tests COMMAND golden_tests)
+add_test(NAME rhi_public_headers_check COMMAND rhi_public_headers_check)
+add_test(NAME rhi_boundary_check
+  COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/scripts/check_rhi_boundary.py"
+)
