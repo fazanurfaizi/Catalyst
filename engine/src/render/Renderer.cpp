@@ -59,35 +59,15 @@ constexpr std::size_t kSpriteInstanceStride = sizeof(SpriteInstance);
 
 Renderer::Renderer() = default;
 
-Renderer::~Renderer() {
-  if (m_textRenderer) {
-    m_textRenderer->Release();
-    m_textRenderer.reset();
-  }
-  if (m_batch) {
-    m_batch->InvalidateTextureGroups();
-  }
-  m_batch.reset();
-  InvalidateCompositeGroups();
-  m_fullscreenQuad.Release();
-  m_frameGroup.reset();
-  m_defaultPass.reset();
-  m_overlayPass.reset();
-  m_defaultTexture.reset();
-  m_textureCache.clear();
-  m_shaderStages.clear();
-  m_shaderSources.clear();
-  m_spritePipeline.reset();
-  m_lightPipeline.reset();
-  m_compositePipeline.reset();
-  m_textPipeline.reset();
-};
+Renderer::~Renderer() { Release(); };
 
 void Renderer::Init(graphics::Device &device, int width, int height) {
   if (width <= 0 || height <= 0) {
     Logger::Error("[Renderer::Init] invalid size %dx%d", width, height);
     return;
   }
+
+  Release();
 
   m_device = &device;
   m_width = width;
@@ -632,6 +612,51 @@ void Renderer::ExecuteFullscreen(int mode, const graphics::Texture *sceneTexture
 void Renderer::InvalidateCompositeGroups() {
   m_compositeSceneLightGroup.reset();
   m_compositeLightSceneGroup.reset();
+}
+
+void Renderer::Release() {
+  if (m_textRenderer) {
+    m_textRenderer->Release();
+    m_textRenderer.reset();
+  }
+
+  if (m_imguiRenderer) {
+    m_imguiRenderer->Release();
+    m_imguiRenderer.reset();
+  }
+
+  if (m_batch) {
+    m_batch->InvalidateTextureGroups();
+    m_batch.reset();
+  }
+
+  InvalidateCompositeGroups();
+
+  m_fullscreenQuad.Release();
+  m_frameGroup.reset();
+  m_defaultPass.reset();
+  m_overlayPass.reset();
+
+  m_defaultTexture.reset();
+  m_textureCache.clear();
+  m_shaderStages.clear();
+  m_shaderSources.clear();
+
+  m_spritePipeline.reset();
+  m_lightPipeline.reset();
+  m_compositePipeline.reset();
+  m_textPipeline.reset();
+  m_imguiPipeline.reset();
+
+  m_lightRenderer.Release();
+  m_lightBuffer = {};
+  m_frameRing.reset();
+  m_compositeParamsRing.reset();
+  m_rtSampler.reset();
+  m_frameLayout.reset();
+  m_textureLayout.reset();
+  m_compositeLayout.reset();
+  m_device = nullptr;
 }
 
 void Renderer::EnsureRenderTargets() {

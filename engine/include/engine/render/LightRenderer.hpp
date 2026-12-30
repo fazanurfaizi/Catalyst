@@ -34,6 +34,7 @@ public:
   LightRenderer &operator=(const LightRenderer &) = delete;
 
   void Init(graphics::Device &device);
+  void Release();
 
   void Upload(const LightBuffer &buf);
 
@@ -53,7 +54,6 @@ public:
   [[nodiscard]] graphics::BindGroup *Group() const { return m_group.get(); }
 
 private:
-  void Release();
   bool AcquireRange(std::uint32_t binding, std::size_t size, std::span<std::byte> &outBytes);
 
   graphics::Device *m_device = nullptr;
