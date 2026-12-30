@@ -7,7 +7,6 @@
 #include "game/states/GoldenState.hpp"
 #include "game/states/MenuState.hpp"
 
-#include <glad/gl.h>
 #include <imgui.h>
 
 #include <cmath>
@@ -20,8 +19,8 @@ public:
       : engine::core::Game([&startState] {
           engine::platform::WindowConfig cfg;
           cfg.title = "Kingdom Rush Frontiers";
-          if (startState == "case_a" || startState == "case_b" ||
-              startState == "case_c" || startState == "case_d") {
+          if (startState == "case_a" || startState == "case_b" || startState == "case_c" ||
+              startState == "case_d") {
             cfg.width = 320;
             cfg.height = 180;
             cfg.fullscreen = false;
