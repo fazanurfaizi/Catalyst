@@ -174,8 +174,14 @@ void Renderer::Init(graphics::Device &device, int width, int height) {
 }
 
 void Renderer::Resize(int width, int height) {
+  if (width <= 0 || height <= 0) {
+    Logger::Warn("[render/Renderer] Resize ignored invalid size %dx%d", width, height);
+    return;
+  }
+
   if (width == m_width && height == m_height)
     return;
+
   m_width = width;
   m_height = height;
   EnsureRenderTargets();
@@ -714,6 +720,9 @@ void Renderer::BuildTileGrid() {
 }
 
 void Renderer::SetTileCounts(int width, int height) {
+  if (width <= 0 || height <= 0)
+    return;
+
   constexpr std::uint32_t kTilePx = LightTileCuller::kTileSizePx;
   const std::uint32_t tx = std::max(1u, static_cast<std::uint32_t>(width) / kTilePx);
   const std::uint32_t ty = std::max(1u, static_cast<std::uint32_t>(height) / kTilePx);
