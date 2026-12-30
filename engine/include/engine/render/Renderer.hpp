@@ -91,6 +91,8 @@ public:
   [[nodiscard]] std::uint32_t QuadCount() const { return m_lastQuadCount; }
 
 private:
+  struct TextureCacheEntry {};
+
   void EnsureRenderTargets();
   void UpdateTileGrid(const glm::mat4 &viewProjection);
   void BuildTileGrid();

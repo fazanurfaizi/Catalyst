@@ -35,8 +35,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <stdalign.h>
+#include <utility>
 #include <vector>
 
 namespace engine::render {
@@ -191,16 +193,25 @@ glm::mat4 Renderer::UiProjection() const {
 
 void Renderer::SetAssetManager(asset::IAssetManager *assets) {
   m_assets = assets;
+
+  if (m_frameActive) {
+    m_shaderGeneration = std::numeric_limits<std::uint64_t>::max();
+    return;
+  }
+
+  if (m_device)
+    m_device->WaitIdle();
+
   RefreshShaders();
 }
 
 void Renderer::BeginFrame(const math::Camera &camera) {
-  SyncReloadGeneration();
-
   if (m_frameActive) {
     Logger::Warn("[Renderer] BeginFrame while frame active");
     return;
   }
+
+  SyncReloadGeneration();
 
   EnsureRenderTargets();
 
@@ -341,8 +352,6 @@ void Renderer::DrawText(const resources::FontAsset &font, const std::string &tex
 const Texture *Renderer::GetTexture(const resources::TextureAsset &asset) {
   if (!m_device)
     return nullptr;
-
-  SyncReloadGeneration();
 
   const asset::AssetHandle handle = asset.Handle();
   if (auto it = m_textureCache.find(handle); it != m_textureCache.end())
@@ -894,8 +903,18 @@ graphics::ShaderStages *Renderer::GetOrCreateShaderStages(const resources::Shade
 }
 
 void Renderer::SyncReloadGeneration() {
-  if (m_assets && m_assets->GetReloadGeneration() != m_shaderGeneration)
-    RefreshShaders();
+  if (!m_assets || m_frameActive)
+    return;
+
+  const std::uint64_t gen = m_assets->GetReloadGeneration();
+  if (gen == m_shaderGeneration)
+    return;
+
+  if (m_device)
+    m_device->WaitIdle();
+
+  RefreshShaders();
+  m_shaderGeneration = gen;
 }
 
 graphics::BindGroup *Renderer::GetOrCreateCompositeGroup(const graphics::Texture *sceneTexture,
@@ -932,6 +951,14 @@ graphics::BindGroup *Renderer::GetOrCreateCompositeGroup(const graphics::Texture
 void Renderer::RefreshShaders() {
   if (!m_assets)
     return;
+
+  if (m_frameActive) {
+    Logger::Error("[render/Renderer] RefreshShaders called during active frame");
+    return;
+  }
+
+  if (m_device)
+    m_device->WaitIdle();
 
   if (m_batch)
     m_batch->InvalidateTextureGroups();

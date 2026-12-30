@@ -1,11 +1,12 @@
 #include "engine/resources/Texture2DAsset.hpp"
+
 #include "engine/utils/Logger.hpp"
 
 namespace engine::resources {
 
-std::shared_ptr<Texture2DAsset>
-Texture2DAsset::Create(asset::AssetHandle handle,
-                       const TextureSpecification &spec, const Buffer &data) {
+std::shared_ptr<Texture2DAsset> Texture2DAsset::Create(asset::AssetHandle handle,
+                                                       const TextureSpecification &spec,
+                                                       const Buffer &data) {
   if (data.data == nullptr || data.size == 0) {
     Logger::Error("[Texture2DAsset] Create: empty buffer");
     return nullptr;
