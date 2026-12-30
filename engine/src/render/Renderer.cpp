@@ -328,8 +328,6 @@ void Renderer::EndFrame() {
       m_batch->OnFrameCompleted(frame);
     if (m_textRenderer)
       m_textRenderer->OnFrameCompleted(frame);
-    if (m_imguiRenderer)
-      m_imguiRenderer->OnFrameCompleted(frame);
     m_lightRenderer.OnFrameCompleted(frame);
   }
 }
