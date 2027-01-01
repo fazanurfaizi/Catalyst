@@ -11,6 +11,7 @@
 #include "engine/graphics/Sampler.hpp"
 #include "engine/graphics/Texture.hpp"
 #include "engine/render/text/Font.hpp"
+#include "engine/render/texture/Texture.hpp"
 #include "engine/utils/Logger.hpp"
 
 #include "glm/ext/matrix_clip_space.hpp"
@@ -23,6 +24,7 @@
 #include <cstring>
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace engine::render {
@@ -33,6 +35,10 @@ namespace {
     return value;
   }
   return ((value + alignment - 1) / alignment) * alignment;
+}
+
+bool IsValidImGuiTexture(const render::Texture *texture) {
+  return texture->IsValid() && texture->GetTexture() != nullptr && texture->GetSampler() != nullptr;
 }
 } // namespace
 
@@ -65,9 +71,6 @@ void ImGuiRenderer::Init(graphics::Device &device,
       {0, &m_projectionRing->GetBuffer(), 0, sizeof(glm::mat4), nullptr, nullptr});
   m_projectionGroup = device.CreateBindGroup(groupInfo);
 
-  m_fontTexture.reset();
-  m_fontGroup.reset();
-
   const std::size_t vertexBytes = kMaxVerticesPerFrame * sizeof(ImDrawVert);
   const std::size_t indexBytes = kMaxIndicesPerFrame * sizeof(ImDrawIdx);
   const std::size_t alignedVertexBytes = AlignUp(vertexBytes, alignment);
@@ -88,9 +91,6 @@ void ImGuiRenderer::UploadFontAtlas() {
     return;
   }
 
-  if (m_fontGroup != nullptr)
-    return;
-
   if (ImGui::GetCurrentContext() == nullptr) {
     Logger::Error("[render/ImGuiRenderer] ImGui context required before font atlas upload");
     return;
@@ -102,6 +102,14 @@ void ImGuiRenderer::UploadFontAtlas() {
     return;
   }
 
+  if (io.Fonts->Locked) {
+    Logger::Error("[render/ImGuiRenderer] rebuild must happen before ImGui::NewFrame()");
+    return;
+  }
+
+  CollectRetired();
+  m_fontAtlasDirty = true;
+
   unsigned char *pixels = nullptr;
   int width = 0;
   int height = 0;
@@ -112,13 +120,10 @@ void ImGuiRenderer::UploadFontAtlas() {
     return;
   }
 
-  m_fontGroup.reset();
-  m_fontTexture.reset();
-
-  m_fontTexture = std::make_unique<Texture>();
-  m_fontTexture->Upload(*m_device, width, height, resources::ImageFormat::RGBA8, pixels,
-                        /*generateMipmaps=*/false);
-  if (!m_fontTexture->IsValid()) {
+  auto texture = std::make_unique<Texture>();
+  texture->Upload(*m_device, width, height, resources::ImageFormat::RGBA8, pixels,
+                  /*generateMipmaps=*/false);
+  if (!texture->IsValid()) {
     Logger::Error("[render/ImGuiRenderer] ImGui font atlas upload failed");
     return;
   }
@@ -126,12 +131,77 @@ void ImGuiRenderer::UploadFontAtlas() {
   graphics::BindGroupCreateInfo groupInfo;
   groupInfo.debugName = "ImGuiFontGroup";
   groupInfo.layout = m_textureLayout;
-  groupInfo.entries.push_back(
-      {0, nullptr, 0, 0, m_fontTexture->GetTexture(), m_fontTexture->GetSampler()});
-  m_fontGroup = m_device->CreateBindGroup(groupInfo);
+  groupInfo.entries.push_back({0, nullptr, 0, 0, texture->GetTexture(), texture->GetSampler()});
+  auto group = m_device->CreateBindGroup(groupInfo);
+  if (!group) {
+    Logger::Error("[render/ImGuiRenderer] ImGui font bind group creation failed");
+    return;
+  }
 
-  io.Fonts->SetTexID(static_cast<ImTextureID>(1));
+  // kepp old font until frames that referenced it are complete
+  if (m_fontTextureId != 0) {
+    auto oldIt = m_textures.find(m_fontTextureId);
+    if (oldIt != m_textures.end()) {
+      RetireEntry(std::move(oldIt->second));
+      m_textures.erase(oldIt);
+    }
+  }
+
+  const ImTextureID newFontId = AllocateTextureId();
+
+  ImGuiTextureEntry entry;
+  entry.texture = std::move(texture);
+  entry.group = std::move(group);
+  entry.ownedByRenderer = true;
+  m_textures.emplace(newFontId, std::move(entry));
+
+  m_fontTextureId = newFontId;
+  m_fontAtlasDirty = false;
+
+  io.Fonts->SetTexID(newFontId);
   io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
+  io.Fonts->ClearTexData();
+}
+
+void ImGuiRenderer::EnsureFontAtlasReady() {
+  CollectRetired();
+  if (!IsFontAtlasReady())
+    UploadFontAtlas();
+}
+
+ImTextureID ImGuiRenderer::RegisterTexture(const Texture *texture) {
+  if (!m_device || !m_textureLayout || !IsValidImGuiTexture(texture))
+    return 0;
+
+  CollectRetired();
+
+  graphics::BindGroupCreateInfo groupInfo;
+  groupInfo.debugName = "ImGuiExternalTextureGroup";
+  groupInfo.layout = m_textureLayout;
+  groupInfo.entries.push_back({0, nullptr, 0, 0, texture->GetTexture(), texture->GetSampler()});
+  auto group = m_device->CreateBindGroup(groupInfo);
+  if (!group)
+    return 0;
+
+  const ImTextureID id = AllocateTextureId();
+  ImGuiTextureEntry entry;
+  entry.group = std::move(group);
+  entry.ownedByRenderer = false;
+  m_textures.emplace(id, std::move(entry));
+
+  return id;
+}
+
+void ImGuiRenderer::UnregisterTexture(ImTextureID id) {
+  if (id == 0 || id == m_fontTextureId)
+    return;
+
+  auto it = m_textures.find(id);
+  if (it == m_textures.end())
+    return;
+
+  RetireEntry(std::move(it->second));
+  m_textures.erase(it);
 }
 
 std::uint32_t ImGuiRenderer::AcquireProjectionOffset(const glm::mat4 &projection) {
@@ -162,10 +232,16 @@ void ImGuiRenderer::Submit(graphics::CommandList &cmd, const graphics::Pipeline 
   if (drawData.TotalVtxCount <= 0 || drawData.TotalIdxCount <= 0)
     return;
 
-  if (!m_fontGroup)
+  if (m_textures.empty())
     UploadFontAtlas();
-  if (!m_fontGroup)
+
+  CollectRetired();
+
+  if (!IsFontAtlasReady()) {
+    Logger::Error("[render/ImGuiRenderer] font atlas not ready; call "
+                  "UploadFontAtlas() before ImGui::NewFrame()");
     return;
+  }
 
   const float L = drawData.DisplayPos.x;
   const float R = drawData.DisplayPos.x + drawData.DisplaySize.x;
@@ -224,12 +300,13 @@ void ImGuiRenderer::Submit(graphics::CommandList &cmd, const graphics::Pipeline 
 
   cmd.SetPipeline(pipeline);
   cmd.SetBindGroup(0, *m_projectionGroup, std::span<const std::uint32_t>(&projectionOffset, 1));
-  cmd.SetBindGroup(1, *m_fontGroup);
   cmd.SetVertexBuffer(0, m_geometryRing->GetBuffer(), sliceOffset);
   cmd.SetIndexBuffer(m_geometryRing->GetBuffer(), indexFormat, sliceOffset + alignedVertexBytes);
 
   const ImVec2 clipOff = drawData.DisplayPos;
   const ImVec2 clipScale = drawData.FramebufferScale;
+
+  const graphics::BindGroup *boundTextureGroup = nullptr;
 
   for (int i = 0; i < drawData.CmdListsCount; ++i) {
     ImDrawList *list = drawData.CmdLists[i];
@@ -241,6 +318,19 @@ void ImGuiRenderer::Submit(graphics::CommandList &cmd, const graphics::Pipeline 
       }
       if (imCmd.ElemCount == 0) {
         continue;
+      }
+
+      auto textureIt = m_textures.find(imCmd.TextureId);
+      if (textureIt == m_textures.end() || !textureIt->second.group) {
+        Logger::Error("[render/ImGuiRenderer] unknown ImGui texture id %llu",
+                      static_cast<unsigned long long>(imCmd.TextureId));
+        continue;
+      }
+
+      const graphics::BindGroup *textureGroup = textureIt->second.group.get();
+      if (textureGroup != boundTextureGroup) {
+        cmd.SetBindGroup(1, *textureGroup);
+        boundTextureGroup = textureGroup;
       }
 
       // ClipRect is in display coordinates. Translate by DisplayPos, clamp to the framebuffer,
@@ -285,14 +375,77 @@ void ImGuiRenderer::OnFrameCompleted(std::uint64_t frameIndex) {
 }
 
 void ImGuiRenderer::Release() {
-  m_fontGroup.reset();
-  m_fontTexture.reset();
+  if (m_device)
+    m_device->WaitIdle();
+
+  m_textures.clear();
+  m_retiredTextures.clear();
+
   m_projectionGroup.reset();
   m_projectionRing.reset();
   m_geometryRing.reset();
+
+  m_fontTextureId = 0;
+  m_nextTextureId = 1;
+  m_fontAtlasDirty = true;
+
   m_device = nullptr;
   m_projectionLayout = nullptr;
   m_textureLayout = nullptr;
+}
+
+ImTextureID ImGuiRenderer::AllocateTextureId() noexcept {
+  ImTextureID id = 0;
+  do {
+    id = m_nextTextureId++;
+  } while (id == 0);
+  return id;
+}
+
+bool ImGuiRenderer::IsFontAtlasReady() const {
+  if (!m_device || m_fontAtlasDirty || m_fontTextureId == 0)
+    return false;
+  if (ImGui::GetCurrentContext() == nullptr)
+    return false;
+
+  ImGuiIO &io = ImGui::GetIO();
+  if (io.Fonts == nullptr || !io.Fonts->TexReady)
+    return false;
+  if (io.Fonts->TexID != m_fontTextureId)
+    return false;
+  if (m_textures.find(m_fontTextureId) == m_textures.end())
+    return false;
+
+  return true;
+}
+
+void ImGuiRenderer::RetireEntry(ImGuiTextureEntry entry) {
+  if (!entry.texture && !entry.group)
+    return;
+  if (!m_device) {
+    m_retiredTextures.clear();
+    return;
+  }
+
+  RetiredTextureEntry retired;
+  retired.entry = std::move(entry);
+
+  const std::uint64_t frame = m_device->FrameIndex();
+  const std::uint64_t frames = std::max<std::uint32_t>(1, m_device->FramesInFlight() + 1);
+  retired.retireAfterFrame = frame + frames;
+  m_retiredTextures.push_back(std::move(retired));
+}
+
+void ImGuiRenderer::CollectRetired() {
+  if (!m_device) {
+    m_retiredTextures.clear();
+    return;
+  }
+
+  const std::uint64_t frame = m_device->FrameIndex();
+  std::erase_if(m_retiredTextures, [frame](const RetiredTextureEntry &retired) {
+    return frame >= retired.retireAfterFrame;
+  });
 }
 
 } // namespace engine::render
